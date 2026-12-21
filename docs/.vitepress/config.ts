@@ -24,11 +24,13 @@ export default defineConfig({
     sidebar: [
       { text: '快速开始', link: '/' },
       { text: '跨隔离网采集增强', link: '/airgap-enhancements' },
+      { text: 'HTTP 私服接入', link: '/http-registry' },
       { text: '实现架构与参数', link: '/architecture' },
       { text: '技术方案与操作手册', link: '/operations' },
       { text: '开发与校验', link: '/development' },
       { text: '文件职责', link: '/file-guide' },
     ],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/Sinosaurus/hermes' }],
     search: { provider: 'local' },
     outline: { label: '本页目录', level: [2, 3] },
     docFooter: { prev: '上一页', next: '下一页' },

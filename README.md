@@ -2,6 +2,8 @@
 
 `@nova-cbb/hermes` 提供 `nova-hm` 命令，将 npm 包及传递依赖收集成 `bundle/`，带入内网后批量导入私服；也支持从已有 `node_modules` 恢复包。
 
+在线文档：<https://sinosaurus.github.io/hermes/>
+
 ## 安装
 
 需要 Node 22.12+、24.x 或 26+（推荐 Node 24）、npm >10（即 npm 11+）和系统 `tar`。
@@ -13,7 +15,7 @@ npm install -g @nova-cbb/hermes
 nova-hm --help
 ```
 
-需要固定版本时，安装 `@nova-cbb/hermes@0.1.0`。所有默认文件路径相对于运行命令时的当前目录。
+需要固定版本时，安装 `@nova-cbb/hermes@0.2.0`。所有默认文件路径相对于运行命令时的当前目录。
 
 ## 外网：收集包
 
@@ -22,6 +24,8 @@ nova-hm --help
 ```sh
 cd /path/to/project
 nova-hm collect
+# 需要一次补齐 Windows / Linux / macOS 等跨平台 optionalDependencies 原生包时：
+nova-hm collect --all-platforms
 ```
 
 按包列表收集时，在批次目录创建 `packages.json`，再执行 `nova-hm collect`。列表优先于当前项目锁文件：
@@ -42,10 +46,10 @@ nova-hm recover
 
 ## 内网：导入私服
 
-先将 Hermes 及其全部运行依赖准备到内网私服，再在内网安装与外网相同版本的工具。以下以 `0.1.0` 为例：
+先将 Hermes 及其全部运行依赖准备到内网私服，再在内网安装与外网相同版本的工具。以下以 `0.2.0` 为例：
 
 ```sh
-npm install -g @nova-cbb/hermes@0.1.0 \
+npm install -g @nova-cbb/hermes@0.2.0 \
   --registry=https://npm.intranet.example/group/
 ```
 

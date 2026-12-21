@@ -12,7 +12,7 @@ nova-hm --version
 nova-hm --help
 ```
 
-安装会自动注册 `nova-hm` 命令。之后切换到**业务目录或本批次的独立工作目录**；所有默认文件路径都相对于当前工作目录。需要固定工具版本时，在包名后加 `@版本号`，例如 `@nova-cbb/hermes@0.1.0`。
+安装会自动注册 `nova-hm` 命令。之后切换到**业务目录或本批次的独立工作目录**；所有默认文件路径都相对于当前工作目录。需要固定工具版本时，在包名后加 `@版本号`，例如 `@nova-cbb/hermes@0.2.0`。
 
 按环境要求可追加 npm 选项：`--ignore-scripts` 禁用包及依赖的安装脚本，`--no-audit` 关闭自动漏洞审计请求，`--no-fund` 隐藏赞助提示。这些都是可选参数；禁用安装脚本可能影响依赖的编译或文件下载。
 
@@ -25,6 +25,8 @@ nova-hm --help
 ```sh
 cd /path/to/business
 nova-hm collect
+# 需要一次补齐 Windows / Linux / macOS 等跨平台 optionalDependencies 原生包时：
+nova-hm collect --all-platforms
 ```
 
 **按包列表下载**：在当前目录创建 `packages.json`，再执行同一条 `collect`。列表优先于当前项目锁文件：
@@ -47,10 +49,10 @@ nova-hm recover
 
 ## 内网：批量上传
 
-先将 Hermes 及其全部运行依赖导入内网私服，并准备相同工具链。在内网从可读私服安装与外网相同版本的工具，以下以 `0.1.0` 为例：
+先将 Hermes 及其全部运行依赖导入内网私服，并准备相同工具链。在内网从可读私服安装与外网相同版本的工具，以下以 `0.2.0` 为例：
 
 ```sh
-npm install -g @nova-cbb/hermes@0.1.0 \
+npm install -g @nova-cbb/hermes@0.2.0 \
   --registry=https://npm.intranet.example/group/
 nova-hm --version
 ```
@@ -70,21 +72,23 @@ nova-hm import
 
 ## 默认值与结果
 
-| 配置                                                                  | 不传时                                                      |
-| --------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `--out` / `--bundle`                                                  | `./bundle`                                                  |
-| `--run`                                                               | `./runs/default`；同批次续跑复用，新批次换目录或 `--run`    |
-| `--node-modules`                                                      | 从当前目录向上查找最近的 `node_modules`                     |
-| 收集/恢复 `--registry`                                                | npm 官方源；私有源需显式指定                                |
-| 发布 `--registry`                                                     | 当前 npm 配置；隐式默认公网源会被阻断                       |
-| `--read-registry`                                                     | 同写端点；业务使用聚合读端点时另行指定                      |
-| `--resources`                                                         | 自动读取当前目录已有的 `resources.json`；不存在则审查待完成 |
-| `--acceptance`                                                        | `./acceptance.json`，须填写真实验收证据                     |
-| `--project` / `--packages-file`                                       | 优先当前目录 `packages.json`，其次当前项目 npm 锁文件       |
-| `--package` / `--allow-host` / `--allow-link-root` / `--install-flag` | 空列表；按需重复传入                                        |
-| `--repack` / `--recovery` / `--overwrite-tags`                        | `false`；须显式开启                                         |
-| `--progress` / `--json`                                               | `auto` / `false`；终端摘要，重定向 JSON                     |
-| `inventory --out`                                                     | 不写文件，结果输出到 stdout                                 |
+| 配置                                                                  | 不传时                                                        |
+| --------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `--out` / `--bundle`                                                  | `./bundle`                                                    |
+| `--run`                                                               | `./runs/default`；同批次续跑复用，新批次换目录或 `--run`      |
+| `--node-modules`                                                      | 从当前目录向上查找最近的 `node_modules`                       |
+| 收集/恢复 `--registry`                                                | npm 官方源；私有源需显式指定                                  |
+| 发布 `--registry`                                                     | 当前 npm 配置；隐式默认公网源会被阻断                         |
+| `--read-registry`                                                     | 同写端点；业务使用聚合读端点时另行指定                        |
+| `--resources`                                                         | 自动读取当前目录已有的 `resources.json`；不存在则审查待完成   |
+| `--acceptance`                                                        | `./acceptance.json`，须填写真实验收证据                       |
+| `--project` / `--packages-file`                                       | 优先当前目录 `packages.json`，其次当前项目 npm 锁文件         |
+| `--package` / `--allow-host` / `--allow-link-root` / `--install-flag` | 空列表；按需重复传入                                          |
+| `--repack` / `--recovery` / `--overwrite-tags`                        | `false`；须显式开启                                           |
+| `--all-platforms`                                                     | `false`；开启后按元数据补齐跨平台 `optionalDependencies` 闭包 |
+| `--allow-http-registry`                                               | 空列表；显式授权匿名 HTTP 私服地址，不发送凭据                |
+| `--progress` / `--json`                                               | `auto` / `false`；终端摘要，重定向 JSON                       |
+| `inventory --out`                                                     | 不写文件，结果输出到 stdout                                   |
 
 默认值减少路径配置，资源审查和验收证据仍由实际操作者提供。显式 `--resources` 优先，其路径或内容错误会直接失败；安全开关不会自动开启。
 
@@ -100,6 +104,8 @@ nova-hm recover --help
 
 ## 按需查阅
 
+- [跨隔离网采集增强](airgap-enhancements.md)：`--all-platforms` 跨平台依赖补齐、远程资源下载与 `export-resources`。
+- [HTTP 私服接入与验收](http-registry.md)：`--allow-http-registry` 匿名隔离模式与安全约束。
 - [实现架构与完整参数](architecture.md)：命令示例、资源/验收 JSON、工具链与支持范围。
 - [技术方案与操作手册](operations.md)：依赖闭包、平台资源、scripts 钩子、验收、恢复与排障。
 - [总流程图](offline-npm-flow.svg)：收集 → 交接 → 导入 → 验收 → tag 提升。

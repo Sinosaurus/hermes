@@ -212,9 +212,10 @@ test('CLI reports invalid inputs as nonzero JSON failures', async () => {
   assert.match(output, /promote/);
   assert.match(output, /nova-hm/);
   assert.match(await command(process.execPath, ['dist/cli/index.js']), /promote/);
+  const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
   assert.match(
     (await command(process.execPath, ['dist/cli/index.js', '--version'])).trim(),
-    /^nova-hm\/0\.1\.0 /,
+    new RegExp(`^nova-hm/${version.replaceAll('.', '\\.')} `),
   );
   const collectHelp = await command(process.execPath, ['dist/cli/index.js', 'collect', '--help']);
   assert.match(collectHelp, /nova-hm collect/);

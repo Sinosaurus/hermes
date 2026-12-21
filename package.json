@@ -1,6 +1,6 @@
 {
   "name": "@nova-cbb/hermes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "收集 npm 包及依赖、恢复安装树，并向内网私服批量导入的命令行工具",
   "keywords": [
     "cli",
