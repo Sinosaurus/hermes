@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="hermes-g" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#hermes-g)" />
+  <path d="M32 15L47 23.5V40.5L32 49L17 40.5V23.5L32 15Z" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" />
+  <path d="M17 23.5L32 32L47 23.5M32 32V49" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M24.5 19.25L39.5 27.75" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+</svg>

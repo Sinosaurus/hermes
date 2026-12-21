@@ -68,6 +68,7 @@
     "typescript": "7.0.2",
     "vitepress": "2.0.0-alpha.20",
     "vitepress-plugin-mermaid-image-preview": "0.1.1",
+    "vitepress-theme-nova": "0.1.7",
     "vitest": "5.0.4"
   },
   "engines": {

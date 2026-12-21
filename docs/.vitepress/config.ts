@@ -1,21 +1,32 @@
-// 文件职责：VitePress 中文文档站导航、侧栏与本地搜索配置。
-import { defineConfig } from 'vitepress';
-import { mermaidPreview } from 'vitepress-plugin-mermaid-image-preview';
+// 文件职责：VitePress 中文文档站导航、侧栏、主题与本地搜索配置。
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfigWithTheme } from 'vitepress';
+import { themeMarkdown, themeViteConfig } from 'vitepress-theme-nova/node';
+import type { ThemeConfig } from 'vitepress-theme-nova';
 
-export default defineConfig({
+const { version } = JSON.parse(
+  readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+) as { version: string };
+
+export default defineConfigWithTheme<ThemeConfig>({
   base: '/hermes/',
-  vite: {
-    ssr: { noExternal: ['vitepress-plugin-mermaid-image-preview'] },
-  },
+  vite: themeViteConfig(),
   markdown: {
     config(md) {
-      md.use(mermaidPreview);
+      themeMarkdown(md, {
+        demoRoot: fileURLToPath(new URL('../examples', import.meta.url)),
+        mermaidNativeLabels: true,
+      });
     },
   },
   lang: 'zh-CN',
   title: 'Hermes',
   description: '@nova-cbb/hermes（nova-hm）：批量收集 npm 制品、恢复安装树、内网导入与 tag 管理',
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/hermes/logo.svg' }]],
   themeConfig: {
+    logo: '/logo.svg',
+    navTags: [{ text: `v${version}`, tone: 'brand' }],
     nav: [
       { text: '使用', link: '/' },
       { text: '架构', link: '/architecture' },

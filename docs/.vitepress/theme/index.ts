@@ -1,5 +1,4 @@
-import DefaultTheme from 'vitepress/theme';
-import { withIrisTheme } from 'vitepress-plugin-mermaid-image-preview/theme';
-import 'vitepress-plugin-mermaid-image-preview/style.css';
+// 文件职责：接入 vitepress-theme-nova 主题与样式。
+import 'vitepress-theme-nova/style.css';
 
-export default withIrisTheme(DefaultTheme);
+export { default } from 'vitepress-theme-nova';
