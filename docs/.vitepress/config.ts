@@ -3,6 +3,7 @@ import { defineConfig } from 'vitepress';
 import { mermaidPreview } from 'vitepress-plugin-mermaid-image-preview';
 
 export default defineConfig({
+  base: '/hermes/',
   vite: {
     ssr: { noExternal: ['vitepress-plugin-mermaid-image-preview'] },
   },
