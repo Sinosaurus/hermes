@@ -2,7 +2,7 @@
 import type { CliOptions, CommandResult, OutputStream } from './types.js';
 import type { TransferStats } from '../core/types.js';
 import { stripVTControlCharacters } from 'node:util';
-import { PACK_NPM_VERSION, DEFAULT_RUN_DIR } from '../config.js';
+import { PACK_NPM_RANGE, DEFAULT_RUN_DIR } from '../config.js';
 import { formatBytes } from './progress.js';
 import { paint } from './presentation.js';
 import { redact } from '../lib/security.js';
@@ -157,8 +157,8 @@ function errorHint(error: Error & { code?: string; npmCode?: string }) {
     return '配置私服 npm registry，或通过 --registry 指定可写私服地址。';
   if (/\b(ENEEDAUTH|E401|E403)\b/.test(error.npmCode ?? error.message))
     return '检查私服登录与发布权限；公网 HTTP 模式不发送凭据，请改用可信 HTTPS 或安全回环隧道。';
-  if (error.message.includes('verified npm'))
-    return `打包机需使用已验证的 npm ${PACK_NPM_VERSION}，请检查当前 npm --version。`;
+  if (error.message.includes('Packing requires npm'))
+    return `打包机需使用 npm ${PACK_NPM_RANGE}（即 npm 11+），请检查当前 npm --version。`;
   if (error.message.includes('Recovery blocked'))
     return '按每项报错路径处理断链、外部源码链接或内容冲突，然后重试 recover。';
   return '保留现有交付包和 run 记录，按报错原因修复后重试；参数说明见 --help。';

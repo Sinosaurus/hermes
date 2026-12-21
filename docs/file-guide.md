@@ -23,7 +23,7 @@ docs/          # VitePress 文档站
 | `src/cli/program.ts`   | 按 Vite 风格链式声明命令，处理单值末次覆盖、批量参数、互斥校验及异步 action 错误           | `createProgram`、`registerCollectionCommands`、`registerPublishingCommands`             |
 | `src/cli/actions.ts`   | 将 CLI 参数映射到业务函数，合并批量输入、选择默认输入/私服端点，统一结果输出与进度生命周期 | `packageInputs`、各命令 action、`runAction`                                             |
 | `src/cli/output.ts`    | 终端中文结果摘要、管道/显式 JSON 和常见错误处理提示                                        | `writeResult`、`writeFailure`；保留 JSON 数据结构及脱敏                                 |
-| `src/config.ts`        | 固定已验证的 npm 打包版本、CLI 默认路径、默认源 registry 和输出上限                        | 命令声明与 CLI action 共享默认值；`PACK_NPM_VERSION`、`OUTPUT_LIMIT`                    |
+| `src/config.ts`        | 固定已验证的 npm 打包版本范围、CLI 默认路径、默认源 registry 和输出上限                    | 命令声明与 CLI action 共享默认值；`PACK_NPM_RANGE`、`OUTPUT_LIMIT`                      |
 | `src/lib/index.ts`     | 公共能力导出入口，统一导出共享能力                                                         | 实现在 `src/lib/`，此文件不实现业务流程                                                 |
 | `src/core/collect.ts`  | 收集与恢复入口：组织解析、取包、资源复制、冻结及失败清理                                   | `collect`、`recover`；具体步骤在 `collection/`                                          |
 | `src/core/recovery.ts` | 安装树入口：组织自动定位、盘点、冲突汇总及独立 staging                                     | `inventoryModules`、`stageInstance`；递归扫描在 `installed/`                            |

@@ -8,7 +8,7 @@
 
 ## 环境与命令
 
-- 使用 Node 22.12+、24+ 或 26+，推荐 Node 24；真实打包校验要求 npm 11.19.0 和系统 `tar`，以 `package.json` 与 `src/config.ts` 为准。
+- 使用 Node 22.12+、24+ 或 26+，推荐 Node 24；真实打包校验要求 npm >10（即 npm 11+）和系统 `tar`，以 `package.json` 与 `src/config.ts` 为准。
 - 安装依赖：`npm ci --ignore-scripts --no-audit --no-fund`。
 - 开发入口：`npm run dev -- --help`；构建：`npm run build`。
 - 完整检查：`npm run check`，包含类型、lint、格式、测试及文档构建；按改动范围运行相应检查。

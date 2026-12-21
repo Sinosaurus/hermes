@@ -1,6 +1,6 @@
 # 开发与校验
 
-使用 Node 22.12+ 或 24+，推荐 Node 24 LTS。真实打包测试要求 npm **11.19.0** 和系统 `tar`；目录 prepare 是否被禁用依赖 npm 版本，不放宽现有硬校验。
+使用 Node 22.12+ 或 24+，推荐 Node 24 LTS。真实打包测试要求 npm **>10**（即 npm 11+）和系统 `tar`；目录 prepare 是否被禁用依赖 npm 版本，不放宽现有硬校验。
 
 包名为 `@nova-cbb/hermes`，CLI 命令为 `nova-hm`。
 

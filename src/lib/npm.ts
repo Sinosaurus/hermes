@@ -3,7 +3,8 @@ import { mkdtemp, writeFile, lstat, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { PACK_NPM_VERSION, OUTPUT_LIMIT } from '../config.js';
+import semver from 'semver';
+import { PACK_NPM_RANGE, OUTPUT_LIMIT } from '../config.js';
 import { normalizeRegistry, redact, anonymousHttpMode } from './security.js';
 
 export interface CommandOptions {
@@ -195,9 +196,10 @@ export async function npmJson<T = unknown>(args: string[], options: NpmOptions =
 
 export async function assertPackToolchain(options: NpmOptions = {}) {
   const version = (await npmCommand(['--version'], options)).trim();
-  if (version !== PACK_NPM_VERSION)
+  const parsed = semver.valid(version);
+  if (!parsed || !semver.satisfies(parsed, PACK_NPM_RANGE))
     throw new Error(
-      `Packing requires verified npm ${PACK_NPM_VERSION}; found ${version}. Do not use an older pack --ignore-scripts for prepare.`,
+      `Packing requires npm ${PACK_NPM_RANGE}; found ${version}. Do not use an older pack --ignore-scripts for prepare.`,
     );
   return version;
 }

@@ -4,7 +4,7 @@
 
 ## 安装
 
-需要 Node 22.12+、24.x 或 26+（推荐 Node 24）、npm 11.19.0 和系统 `tar`。
+需要 Node 22.12+、24.x 或 26+（推荐 Node 24）、npm >10（即 npm 11+）和系统 `tar`。
 
 当前使用流程面向 macOS/Linux；Windows 请在 WSL 中执行。
 

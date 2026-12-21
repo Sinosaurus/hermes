@@ -202,7 +202,7 @@ export function createProgram() {
   cli.help((sections) => {
     sections.push({
       title: '使用说明',
-      body: '默认路径相对当前工作目录。打包要求 Node >=22.12、npm 11.19.0、系统 tar。\n外网 collect/recover → 带入 bundle 和工具 → 内网 import → 实际验收后 promote。\n退出码：1 失败；2 有盘点问题或未完成的清理/回滚。',
+      body: '默认路径相对当前工作目录。打包要求 Node >=22.12、npm >10（即 11+）、系统 tar。\n外网 collect/recover → 带入 bundle 和工具 → 内网 import → 实际验收后 promote。\n退出码：1 失败；2 有盘点问题或未完成的清理/回滚。',
     });
     return sections;
   });

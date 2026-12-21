@@ -4,7 +4,7 @@
 
 ## 安装一次
 
-工具需要 **Node 22.12+ 或 24+（推荐 Node 24 LTS）、npm 11.19.0、系统 tar**。工具发布到 npm 后，在运行工具的机器上全局安装：
+工具需要 **Node 22.12+ 或 24+（推荐 Node 24 LTS）、npm >10（即 npm 11+）、系统 tar**。工具发布到 npm 后，在运行工具的机器上全局安装：
 
 ```sh
 npm install -g @nova-cbb/hermes
