@@ -16,6 +16,7 @@ import {
   verifyBundle,
   validateIdentity,
   validateDistTag,
+  locatePackageJson,
 } from '../src/lib/index.js';
 import {
   entriesFromLock,
@@ -205,6 +206,48 @@ test('archive and bundle checks verify exact identity, file set and unchanged by
   await fs.symlink('/etc/passwd', path.join(source, 'package/external'));
   await command('tar', ['-czf', path.join(root, 'linked.tgz'), '-C', source, 'package']);
   await assert.rejects(readArtifact(path.join(root, 'linked.tgz')), /links/);
+});
+
+test('archive inspection accepts any single top-level directory, not only package/', async (t) => {
+  const root = await fixture(t),
+    source = path.join(root, 'source');
+  await fs.mkdir(path.join(source, 'node'), { recursive: true });
+  await writeJson(path.join(source, 'node/package.json'), {
+    name: '@types/fixture-node',
+    version: '1.0.0',
+    scripts: { prepare: 'exit 99' },
+  });
+  const archive = path.join(root, 'node.tgz');
+  await command('tar', ['-czf', archive, '-C', source, 'node']);
+  const { packageJson, members } = await readArtifact(archive);
+  assert.equal(packageJson.name, '@types/fixture-node');
+  assert.ok(members.includes('node/package.json'));
+
+  await fs.mkdir(path.join(source, 'other'), { recursive: true });
+  await writeJson(path.join(source, 'other/package.json'), {
+    name: 'other-fixture',
+    version: '1.0.0',
+  });
+  const mixed = path.join(root, 'mixed.tgz');
+  await command('tar', ['-czf', mixed, '-C', source, 'node', 'other']);
+  await assert.rejects(readArtifact(mixed), /single top-level directory/);
+
+  await fs.mkdir(path.join(source, 'node/sub'), { recursive: true });
+  await fs.rename(
+    path.join(source, 'node/package.json'),
+    path.join(source, 'node/sub/package.json'),
+  );
+  const nested = path.join(root, 'nested.tgz');
+  await command('tar', ['-czf', nested, '-C', source, 'node']);
+  await assert.rejects(readArtifact(nested), /top-level package\.json/);
+
+  for (const unsafe of [['../node/package.json'], ['node/./package.json'], ['node\\package.json']])
+    assert.throws(() => locatePackageJson(unsafe), /Unsafe tarball member/);
+  assert.throws(() => locatePackageJson([]), /single top-level directory/);
+  assert.throws(
+    () => locatePackageJson(['node/package.json', 'node/package.json']),
+    /exactly one top-level package\.json/,
+  );
 });
 
 test('CLI reports invalid inputs as nonzero JSON failures', async () => {

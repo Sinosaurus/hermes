@@ -237,7 +237,7 @@ Git 源包是第三方 devDependencies 规则的例外：安装可能先克隆�
 
 下载先写临时文件，验证通过后原子重命名。重跑先复核已有文件再复用。下载地址及重定向须满足源域名白名单；凭证按域名和路径限定，不携带源 token 跟随到其他域名。
 
-读取归档内 `package/package.json`，核对真实名称、版本、scripts、平台限制与 publishConfig。读取时限制文件大小、拒绝路径穿越，不把未检查的归档直接解压到工作根目录。
+读取归档唯一顶层目录下的 `package.json`（不假定目录名固定为 `package`，如 `@types/*` 的归档使用 `node/`），核对真实名称、版本、scripts、平台限制与 publishConfig。读取时限制文件大小、拒绝路径穿越，不把未检查的归档直接解压到工作根目录。
 
 同样检查归档内的 `npm-shrinkwrap.json` 及其 resolved 来源。它能随包发布并影响依赖安装；其中硬编码的外网 URL 不一定能靠修改消费项目锁文件消除。需实测内网路由兼容性；不能保持原始制品完成安装时，将其列为阻塞项，另做经审查的内部派生版本及锁文件迁移，不静默重写第三方 tarball。[shrinkwrap 官方说明](https://docs.npmjs.com/cli/v11/configuring-npm/npm-shrinkwrap-json/)
 

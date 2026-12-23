@@ -123,6 +123,17 @@ test('HTTP mode rejects authenticated proxies and package publishConfig', async 
   const { command } = await import('../src/lib/npm.js');
   const file = path.join(root, 'fixture.tgz');
   await command('tar', ['-czf', file, '-C', root, 'package']);
+  await mkdir(path.join(root, 'node'));
+  await writeFile(
+    path.join(root, 'node/package.json'),
+    JSON.stringify({
+      name: '@types/fixture',
+      version: '1.0.0',
+      publishConfig: { access: 'public' },
+    }),
+  );
+  const nodeFile = path.join(root, 'node-fixture.tgz');
+  await command('tar', ['-czf', nodeFile, '-C', root, 'node']);
   await withHttpRegistries(['http://registry.example/'], async () => {
     await assert.rejects(
       npmCommand(['--version'], {
@@ -133,6 +144,10 @@ test('HTTP mode rejects authenticated proxies and package publishConfig', async 
     );
     await assert.rejects(
       npmCommand(['publish', file], { cwd: root }),
+      /refuses package publishConfig/,
+    );
+    await assert.rejects(
+      npmCommand(['publish', nodeFile], { cwd: root }),
       /refuses package publishConfig/,
     );
   });

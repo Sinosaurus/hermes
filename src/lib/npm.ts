@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import semver from 'semver';
 import { PACK_NPM_RANGE, OUTPUT_LIMIT } from '../config.js';
 import { normalizeRegistry, redact, anonymousHttpMode } from './security.js';
+import { locatePackageJson } from './tarball.js';
 
 export interface CommandOptions {
   cwd?: string;
@@ -108,7 +109,9 @@ export async function npmCommand(args: string[], options: NpmOptions = {}) {
     const file = args[1];
     if (!file || !path.isAbsolute(file))
       throw new Error('Anonymous HTTP publish requires an absolute verified tarball path');
-    const manifest = JSON.parse(await command('tar', ['-xOf', file, 'package/package.json']));
+    const listing = (await command('tar', ['-tzf', file])).trim().split('\n');
+    const member = locatePackageJson(listing);
+    const manifest = JSON.parse(await command('tar', ['-xOf', file, '--', member]));
     if (manifest.publishConfig !== undefined)
       throw new Error(
         'Anonymous HTTP publish refuses package publishConfig; use HTTPS without modifying the original artifact',

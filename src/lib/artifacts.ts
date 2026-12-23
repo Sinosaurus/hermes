@@ -6,21 +6,11 @@ import path from 'node:path';
 import { command, assertPackToolchain, npmJson } from './npm.js';
 import { validateIdentity, packageSpec } from './packages.js';
 import { safePath, readJson, fileHash, listFiles, assertIntegrity } from './files.js';
+import { locatePackageJson } from './tarball.js';
 
 export async function readArtifact(file: string) {
   const listing = (await command('tar', ['-tzf', file])).trim().split('\n');
-  for (const entry of listing) {
-    const parts = entry.replace(/\/$/, '').split('/');
-    if (
-      parts[0] !== 'package' ||
-      parts.some((part) => part === '..' || part === '.') ||
-      entry.includes('\\') ||
-      entry.includes('\0')
-    )
-      throw new Error('Unsafe tarball member');
-  }
-  if (listing.filter((entry) => entry === 'package/package.json').length !== 1)
-    throw new Error('Tarball needs exactly one package/package.json');
+  const manifest = locatePackageJson(listing);
   // 仅读取归档，不解压；拒绝链接和设备文件，防止消费安装时越界。
   const verbose = await command('tar', ['-tvzf', file]);
   if (
@@ -30,9 +20,7 @@ export async function readArtifact(file: string) {
       .some((line) => !['-', 'd'].includes(line[0]))
   )
     throw new Error('Tarball links and special files are not supported');
-  const packageJson: PackageJson = JSON.parse(
-    await command('tar', ['-xOf', file, 'package/package.json']),
-  );
+  const packageJson: PackageJson = JSON.parse(await command('tar', ['-xOf', file, '--', manifest]));
   validateIdentity(packageJson);
   return { packageJson, members: listing };
 }

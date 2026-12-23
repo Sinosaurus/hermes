@@ -11,9 +11,17 @@ import { exportResources } from '../src/core/resource-export.js';
 import { importBundle, rollbackRun } from '../src/core/publish.js';
 import { command, npmCommand, packArtifact, readArtifact, readJson } from '../src/lib/index.js';
 
-async function fixture(root, name, version, marker, dependencies = {}, extraMetadata = {}) {
+async function fixture(
+  root,
+  name,
+  version,
+  marker,
+  dependencies = {},
+  extraMetadata = {},
+  packageRoot = 'package',
+) {
   const directory = path.join(root, name.replace(/[^a-z0-9]/gi, '_'), version);
-  const packageDirectory = path.join(directory, 'package');
+  const packageDirectory = path.join(directory, packageRoot);
   await mkdir(packageDirectory, { recursive: true });
   const hook = `node -e 'require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")'`;
   const packageJson = {
@@ -38,7 +46,7 @@ async function fixture(root, name, version, marker, dependencies = {}, extraMeta
   await writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson));
   await writeFile(path.join(packageDirectory, 'index.js'), 'module.exports = "fixture";\n');
   const tarball = path.join(directory, 'fixture.tgz');
-  await command('tar', ['-czf', tarball, '-C', directory, 'package']);
+  await command('tar', ['-czf', tarball, '-C', directory, packageRoot]);
   const bytes = await readFile(tarball);
   return {
     packageJson,
@@ -186,12 +194,18 @@ test(
     const marker = path.join(root, 'hooks-ran');
     const oldLeaf = await fixture(root, 'native-leaf', '0.9.0', marker);
     const leaf = await fixture(root, 'native-leaf', '1.0.0', marker);
-    const dependency = await fixture(root, '@fixture/native-dependency', '1.0.0', marker, {
-      'native-leaf': '^1.0.0',
-    });
+    const dependency = await fixture(
+      root,
+      '@types/fixture-native-dependency',
+      '1.0.0',
+      marker,
+      { 'native-leaf': '^1.0.0' },
+      {},
+      'node',
+    );
     const oldRoot = await fixture(root, 'native-root', '1.0.0', marker);
     const newRoot = await fixture(root, 'native-root', '2.0.0', marker, {
-      '@fixture/native-dependency': '^1.0.0',
+      '@types/fixture-native-dependency': '^1.0.0',
     });
     source.seed(leaf, { latest: '1.0.0' });
     source.seed(dependency, { latest: '1.0.0' });
@@ -240,7 +254,7 @@ test(
       leaf.bytes.length + dependency.bytes.length + newRoot.bytes.length,
     );
     assert.deepEqual(manifest.packages.map((pkg) => pkg.name).sort(), [
-      '@fixture/native-dependency',
+      '@types/fixture-native-dependency',
       'native-leaf',
       'native-root',
     ]);
@@ -352,7 +366,7 @@ test(
     assert.equal(rolledBack.phase, 'rolled-back');
     assert.deepEqual(target.packages.get('native-root').tags, { latest: '1.0.0' });
     assert.deepEqual(target.packages.get('native-leaf').tags, { stable: '0.9.0' });
-    assert.deepEqual(target.packages.get('@fixture/native-dependency').tags, {});
+    assert.deepEqual(target.packages.get('@types/fixture-native-dependency').tags, {});
     assert.ok(
       target.packages.get('native-root').versions['2.0.0'],
       'Rollback retains immutable versions',

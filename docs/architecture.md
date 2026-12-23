@@ -187,7 +187,7 @@ runs/batch-a/
 | `exceptions`                      | 锁文件内嵌依赖、未选择 optional peer 等已分类条目                                    |
 | `files`                           | 交付相对路径到 SHA-256，排除 manifest/checksums 自身                                 |
 
-原始制品为 `registry-original`，保留源 SRI 并核对 tarball 字节；目录恢复为 `installed-repack`，`sourceIntegrity` 为未知，另算实际 `artifactIntegrity`。包身份读取归档内 `package/package.json`，不从文件名猜测。同一 name/version 不允许不同内容并存。
+原始制品为 `registry-original`，保留源 SRI 并核对 tarball 字节；目录恢复为 `installed-repack`，`sourceIntegrity` 为未知，另算实际 `artifactIntegrity`。包身份读取归档唯一顶层目录下的 `package.json`（通常为 `package/package.json`，例如 `@types/node` 为 `node/package.json`），不从文件名猜测。同一 name/version 不允许不同内容并存。
 
 `verify` 检查已登记文件集合、路径、哈希、SRI、tarball 包身份及资源文件登记。归档中的符号链接、硬链接和特殊文件直接拒绝，不在本地展开执行。它不执行包代码，也不自动证明入口、内嵌 shrinkwrap 外网 URL、publishConfig、许可证、原生 ABI 或业务功能可用；这些仍需审查和安装验收。源 SRI 缺失直接阻断原始制品收集。
 
