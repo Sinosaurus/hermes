@@ -15,7 +15,7 @@ npm install -g @nova-cbb/hermes
 nova-hm --help
 ```
 
-需要固定版本时，安装 `@nova-cbb/hermes@0.2.0`。所有默认文件路径相对于运行命令时的当前目录。
+需要固定版本时，安装 `@nova-cbb/hermes@0.2.1`。所有默认文件路径相对于运行命令时的当前目录。
 
 ## 外网：收集包
 
@@ -46,10 +46,10 @@ nova-hm recover
 
 ## 内网：导入私服
 
-先将 Hermes 及其全部运行依赖准备到内网私服，再在内网安装与外网相同版本的工具。以下以 `0.2.0` 为例：
+先将 Hermes 及其全部运行依赖准备到内网私服，再在内网安装与外网相同版本的工具。以下以 `0.2.1` 为例：
 
 ```sh
-npm install -g @nova-cbb/hermes@0.2.0 \
+npm install -g @nova-cbb/hermes@0.2.1 \
   --registry=https://npm.intranet.example/group/
 ```
 

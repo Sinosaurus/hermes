@@ -12,7 +12,7 @@ nova-hm --version
 nova-hm --help
 ```
 
-安装会自动注册 `nova-hm` 命令。之后切换到**业务目录或本批次的独立工作目录**；所有默认文件路径都相对于当前工作目录。需要固定工具版本时，在包名后加 `@版本号`，例如 `@nova-cbb/hermes@0.2.0`。
+安装会自动注册 `nova-hm` 命令。之后切换到**业务目录或本批次的独立工作目录**；所有默认文件路径都相对于当前工作目录。需要固定工具版本时，在包名后加 `@版本号`，例如 `@nova-cbb/hermes@0.2.1`。
 
 按环境要求可追加 npm 选项：`--ignore-scripts` 禁用包及依赖的安装脚本，`--no-audit` 关闭自动漏洞审计请求，`--no-fund` 隐藏赞助提示。这些都是可选参数；禁用安装脚本可能影响依赖的编译或文件下载。
 
@@ -49,10 +49,10 @@ nova-hm recover
 
 ## 内网：批量上传
 
-先将 Hermes 及其全部运行依赖导入内网私服，并准备相同工具链。在内网从可读私服安装与外网相同版本的工具，以下以 `0.2.0` 为例：
+先将 Hermes 及其全部运行依赖导入内网私服，并准备相同工具链。在内网从可读私服安装与外网相同版本的工具，以下以 `0.2.1` 为例：
 
 ```sh
-npm install -g @nova-cbb/hermes@0.2.0 \
+npm install -g @nova-cbb/hermes@0.2.1 \
   --registry=https://npm.intranet.example/group/
 nova-hm --version
 ```
