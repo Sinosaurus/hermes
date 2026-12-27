@@ -241,11 +241,31 @@ test('archive inspection accepts any single top-level directory, not only packag
   await command('tar', ['-czf', nested, '-C', source, 'node']);
   await assert.rejects(readArtifact(nested), /top-level package\.json/);
 
-  for (const unsafe of [['../node/package.json'], ['node/./package.json'], ['node\\package.json']])
+  assert.equal(
+    locatePackageJson([
+      'package/./dist/index.cjs',
+      'package/dist/index.cjs',
+      'package/package.json',
+    ]),
+    'package/package.json',
+  );
+  assert.equal(locatePackageJson(['node/./package.json']), 'node/./package.json');
+
+  for (const unsafe of [
+    ['../node/package.json'],
+    ['./node/package.json'],
+    ['node/../other/package.json'],
+    ['/node/package.json'],
+    ['node\\package.json'],
+  ])
     assert.throws(() => locatePackageJson(unsafe), /Unsafe tarball member/);
   assert.throws(() => locatePackageJson([]), /single top-level directory/);
   assert.throws(
     () => locatePackageJson(['node/package.json', 'node/package.json']),
+    /exactly one top-level package\.json/,
+  );
+  assert.throws(
+    () => locatePackageJson(['node/package.json', 'node/./package.json']),
     /exactly one top-level package\.json/,
   );
 });
