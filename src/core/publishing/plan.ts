@@ -40,18 +40,28 @@ export async function inspectBundle(bundle: string, options: PublishOptions, api
     version: undefined,
   });
   const packages = [];
+  const conflicts: string[] = [];
   for (const pkg of manifest.packages) {
     api.progress({ name: pkg.name, version: pkg.version });
-    const exists = await remoteArtifact(api, pkg, registry);
+    const remote = await remoteArtifact(api, pkg, registry, { allowMismatch: true });
+    if (remote.exists && remote.mismatch && !options.reuseExisting) {
+      conflicts.push(common.packageSpec(pkg));
+    }
     packages.push({
       id: pkg.id,
       name: pkg.name,
       version: pkg.version,
-      action: exists ? 'reuse' : 'publish',
+      action: remote.exists ? 'reuse' : 'publish',
+      ...(remote.exists && remote.mismatch
+        ? { sha256Mismatch: true, remoteSha256: remote.sha256 }
+        : {}),
     });
-    if (exists && api.operation === 'plan') api.stats.reused++;
+    if (remote.exists && api.operation === 'plan') api.stats.reused++;
     api.progress({ completed: packages.length });
   }
+  if (conflicts.length === 1) throw failure(`Artifact conflict for ${conflicts[0]}`);
+  if (conflicts.length > 1)
+    throw failure(`Artifact conflict for ${conflicts.length} packages: ${conflicts.join(', ')}`);
   const tagSnapshot: Record<string, Tags> = {};
   for (const name of new Set(manifest.packages.map((pkg) => pkg.name)))
     tagSnapshot[name] = await tagsFor(api, name, registry);

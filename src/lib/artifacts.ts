@@ -3,24 +3,19 @@ import type { Manifest, PackageJson, VerifiedBundle } from '../core/types.js';
 import type { NpmOptions } from './npm.js';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { command, assertPackToolchain, npmJson } from './npm.js';
+import { tarCommand, assertPackToolchain, npmJson } from './npm.js';
 import { validateIdentity, packageSpec } from './packages.js';
 import { safePath, readJson, fileHash, listFiles, assertIntegrity } from './files.js';
-import { locatePackageJson } from './tarball.js';
+import { locatePackageJson, tarOutputLines } from './tarball.js';
 
 export async function readArtifact(file: string) {
-  const listing = (await command('tar', ['-tzf', file])).trim().split('\n');
+  const listing = tarOutputLines(await tarCommand(['-tzf', file]));
   const manifest = locatePackageJson(listing);
   // 仅读取归档，不解压；拒绝链接和设备文件，防止消费安装时越界。
-  const verbose = await command('tar', ['-tvzf', file]);
-  if (
-    verbose
-      .trim()
-      .split('\n')
-      .some((line) => !['-', 'd'].includes(line[0]))
-  )
+  const verbose = await tarCommand(['-tvzf', file]);
+  if (tarOutputLines(verbose).some((line) => !['-', 'd'].includes(line[0])))
     throw new Error('Tarball links and special files are not supported');
-  const packageJson: PackageJson = JSON.parse(await command('tar', ['-xOf', file, '--', manifest]));
+  const packageJson: PackageJson = JSON.parse(await tarCommand(['-xOf', file, '--', manifest]));
   validateIdentity(packageJson);
   return { packageJson, members: listing };
 }

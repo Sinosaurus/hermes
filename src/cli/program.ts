@@ -27,7 +27,15 @@ const repeatedOptions = new Set([
   'installFlag',
   'allowHttpRegistry',
 ]);
-const booleanOptions = new Set(['json', 'repack', 'recovery', 'overwriteTags', 'allPlatforms']);
+const booleanOptions = new Set([
+  'json',
+  'repack',
+  'recovery',
+  'reuseExisting',
+  'overwriteTags',
+  'dryRun',
+  'allPlatforms',
+]);
 
 /** 参考 Vite：单值选项取最后一次；本工具的批量选项保留全部值。 */
 function normalizeOptions(options: CliOptions): CliOptions {
@@ -154,7 +162,10 @@ function registerPublishingCommands(cli: CAC) {
       .option('--bundle <dir>', '冻结交付目录', { default: DEFAULT_BUNDLE_DIR })
       .option('--registry <url>', '托管写端点，默认读取 npm registry 配置')
       .option('--read-registry <url>', '业务实际读端点，默认同写端点')
-      .option('--recovery', '明确接受恢复制品及隔离恢复仓库', { default: false });
+      .option('--recovery', '明确接受恢复制品及隔离恢复仓库', { default: false })
+      .option('--reuse-existing', '远端已有同 name@version 但字节不同时复用并记录差异', {
+        default: false,
+      });
     if (name === 'import')
       cmd.option('--run <dir>', 'bundle 外的运行状态目录', { default: DEFAULT_RUN_DIR });
     cmd.action((options: CliOptions) => executeAction(name, action, options));
@@ -167,6 +178,13 @@ function registerPublishingCommands(cli: CAC) {
       default: DEFAULT_ACCEPTANCE_FILE,
     })
     .option('--overwrite-tags', '允许覆盖原有不同的正式 tag', { default: false })
+    .option(
+      '--dry-run',
+      '只读预演 tag 变更与冲突，不写 state 或远端 tag（不要求 acceptance.json）',
+      {
+        default: false,
+      },
+    )
     .action((options: CliOptions) => executeAction('promote', actions.promoteAction, options));
 
   cli

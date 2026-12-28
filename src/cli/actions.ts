@@ -156,6 +156,7 @@ async function registryOptions(options: CliOptions, onProgress: OnProgress) {
     readRegistry: options.readRegistry,
     runDir: options.run ?? DEFAULT_RUN_DIR,
     recovery: options.recovery,
+    reuseExisting: options.reuseExisting,
     onProgress,
   };
 }
@@ -168,6 +169,7 @@ export const promoteAction = (options: CliOptions, onProgress: OnProgress) =>
   promoteRun(options.run ?? DEFAULT_RUN_DIR, {
     acceptanceFile: options.acceptance ?? DEFAULT_ACCEPTANCE_FILE,
     overwriteTags: options.overwriteTags,
+    dryRun: options.dryRun,
     onProgress,
   });
 export const rollbackAction = (options: CliOptions, onProgress: OnProgress) =>

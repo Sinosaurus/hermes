@@ -116,11 +116,19 @@ test('lock traversal preserves nested identities and blocks links, Git and crede
       entriesFromLock({ lockfileVersion: 3, packages: { 'node_modules/a': entry } }),
     );
   assert.throws(() => entriesFromLock({ lockfileVersion: 1 }));
-  const plans = tagPlanFromSnapshots(new Map([['a', { latest: '2.0.0', stable: '1.0.0' }]]), [
-    { name: 'a', version: '1.0.0' },
-  ]);
+  const plans = tagPlanFromSnapshots(
+    new Map([['a', { latest: '2.0.0', stable: '1.0.0', v1: '1.0.0', 'release/3.5.1': '1.0.0' }]]),
+    [{ name: 'a', version: '1.0.0' }],
+  );
   assert.deepEqual(plans[0].set, { stable: '1.0.0' });
-  assert.equal(plans[0].excluded[0].tag, 'latest');
+  assert.deepEqual(
+    plans[0].excluded.map(({ tag, reason }) => ({ tag, reason })),
+    [
+      { tag: 'latest', reason: 'version-not-in-batch' },
+      { tag: 'v1', reason: 'invalid-dist-tag' },
+      { tag: 'release/3.5.1', reason: 'invalid-dist-tag' },
+    ],
+  );
 });
 
 test('SRI checks use the strongest available algorithm and fail closed', async (t) => {

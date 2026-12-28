@@ -5,9 +5,11 @@ export interface PublishOptions {
   registry?: string;
   readRegistry?: string;
   recovery?: boolean;
+  reuseExisting?: boolean;
   runDir?: string;
   acceptanceFile?: string;
   overwriteTags?: boolean;
+  dryRun?: boolean;
   onProgress?: OnProgress;
   adapter?: Partial<{
     npmJson: typeof npmJson;

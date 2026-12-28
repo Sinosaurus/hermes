@@ -83,7 +83,23 @@ export function resultSummary(action: string, result: CommandResult, options: Cl
     if (result.issues.length) lines.push('');
     lines.push(...result.issues.slice(0, 5).map((issue) => `${issue.path}：${issue.message}`));
     if (result.issues.length > 5) lines.push('更多问题请加 --json 查看完整记录。');
-  } else if ('tagChanges' in result) {
+  } else if ('dryRun' in result && result.dryRun) {
+    lines = [
+      `promote 只读预演：${result.tagChanges.length} 项 tag 变更；覆盖冲突 ${result.overwriteConflicts.length} 项；外部变更 ${result.externalConflicts.length} 项`,
+      `目标仓库：${result.registry}`,
+    ];
+    for (const change of result.tagChanges)
+      lines.push(
+        `${change.name}:${change.tag}  ${change.before ?? '(无)'} -> ${change.after}${change.requiresOverwrite ? '（需 --overwrite-tags）' : ''}`,
+      );
+    for (const conflict of result.overwriteConflicts) lines.push(`覆盖冲突：${conflict}`);
+    for (const conflict of result.externalConflicts) lines.push(`外部变更：${conflict}`);
+    next = result.externalConflicts.length
+      ? '先恢复被外部修改的 tag 后重新预演；正式 promote 会拒绝此类变更。'
+      : result.overwriteConflicts.length && !options.overwriteTags
+        ? '确认后加 --overwrite-tags 并提供 --acceptance 正式执行 promote。'
+        : '确认后提供 --acceptance 正式执行 promote。';
+  } else if ('tagChanges' in result && 'packages' in result) {
     const pending = result.packages.filter((pkg) => pkg.action === 'publish').length;
     lines = [
       `只读预检完成：待上传 ${pending} 个；可复用 ${result.packages.length - pending} 个；tag 冲突 ${result.tagChanges.filter((tag) => tag.conflict).length} 个`,
@@ -155,6 +171,10 @@ function errorHint(error: Error & { code?: string; npmCode?: string }) {
     return '在业务目录准备 packages.json 或 npm 锁文件；只有 node_modules 时执行 recover。';
   if (error.message.includes('default public registry'))
     return '配置私服 npm registry，或通过 --registry 指定可写私服地址。';
+  if (error.message.includes('Anonymous HTTP mode refuses'))
+    return '--allow-http-registry 仅用于匿名 HTTP，不发送凭据且拒绝运行目录及其任意祖先目录（含 ~/.npmrc）中的 .npmrc；带凭据私服请使用 HTTPS，匿名 HTTP 需在不存在这些 .npmrc 的目录（如 /tmp/hermes-clean）执行。';
+  if (error.message.includes('npm_execpath is required'))
+    return '通过 npm run cli -- ... 启动，或按报错给出的完整路径设置 $env:npm_execpath；也可将 npm-cli.js 放到当前 Node 安装目录的 node_modules/npm/bin/ 下。';
   if (/\b(ENEEDAUTH|E401|E403)\b/.test(error.npmCode ?? error.message))
     return '检查私服登录与发布权限；公网 HTTP 模式不发送凭据，请改用可信 HTTPS 或安全回环隧道。';
   if (error.message.includes('Packing requires npm'))

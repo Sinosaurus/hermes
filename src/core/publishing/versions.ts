@@ -6,7 +6,13 @@ import { remoteArtifact, tagsFor } from './registry.js';
 import { persist, result } from './run.js';
 import * as common from '../../lib/index.js';
 
-export async function verifyAll(api: Api, identity: RunIdentity, state: RunState, dir: string) {
+export async function verifyAll(
+  api: Api,
+  identity: RunIdentity,
+  state: RunState,
+  dir: string,
+  writable = true,
+) {
   api.stats.total = identity.manifest.packages.length;
   api.progress({
     phase: api.operation,
@@ -18,13 +24,20 @@ export async function verifyAll(api: Api, identity: RunIdentity, state: RunState
   let completed = 0;
   for (const pkg of identity.manifest.packages) {
     api.progress({ name: pkg.name, version: pkg.version });
-    if (!(await remoteArtifact(api, pkg, identity.registry)))
-      throw failure(`Required version is missing: ${common.packageSpec(pkg)}`);
-    state.versions[pkg.id] = { status: 'validated', sha256: pkg.sha256 };
+    const remote = await remoteArtifact(api, pkg, identity.registry, {
+      allowMismatch: identity.reuseExisting === true,
+    });
+    if (!remote.exists) throw failure(`Required version is missing: ${common.packageSpec(pkg)}`);
+    if (writable)
+      state.versions[pkg.id] = {
+        status: 'validated',
+        sha256: pkg.sha256,
+        ...(remote.mismatch ? { remoteSha256: remote.sha256, sha256Mismatch: true } : {}),
+      };
     api.stats.reused++;
     api.progress({ completed: ++completed });
   }
-  await persist(dir, state);
+  if (writable) await persist(dir, state);
 }
 
 // 发布前持久化临时 tag 所有权；响应丢失时通过远端字节确认是否已成功。
@@ -36,7 +49,10 @@ async function importVersion(
   pkg: BundlePackage,
 ) {
   const { registry, bundle: absoluteBundle } = identity;
-  if (!(await remoteArtifact(api, pkg, registry))) {
+  const existing = await remoteArtifact(api, pkg, registry, {
+    allowMismatch: identity.reuseExisting === true,
+  });
+  if (!existing.exists) {
     const tags = await tagsFor(api, pkg.name, registry);
     const current = valueAt(tags, identity.temporaryTag);
     const owned = state.temporaryTags[pkg.name]?.versions ?? [];
@@ -68,11 +84,19 @@ async function importVersion(
     } catch (error) {
       publishError = error;
     }
-    if (!(await remoteArtifact(api, pkg, registry)))
+    const verified = await remoteArtifact(api, pkg, registry, { allowMismatch: false });
+    if (!verified.exists)
       throw failure(`Publishing failed for ${common.packageSpec(pkg)}`, publishError);
     api.stats.uploaded++;
     api.stats.uploadBytes += uploadBytes;
-  } else api.stats.reused++;
+    return { status: 'validated', sha256: pkg.sha256 };
+  }
+  api.stats.reused++;
+  return {
+    status: 'validated',
+    sha256: pkg.sha256,
+    ...(existing.mismatch ? { remoteSha256: existing.sha256, sha256Mismatch: true } : {}),
+  };
 }
 
 export async function importVersions(
@@ -95,8 +119,7 @@ export async function importVersions(
   try {
     for (const pkg of identity.manifest.packages) {
       api.progress({ name: pkg.name, version: pkg.version });
-      await importVersion(api, identity, state, dir, pkg);
-      state.versions[pkg.id] = { status: 'validated', sha256: pkg.sha256 };
+      state.versions[pkg.id] = await importVersion(api, identity, state, dir, pkg);
       await persist(dir, state);
       api.progress({ completed: ++completed });
     }

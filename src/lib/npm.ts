@@ -1,12 +1,12 @@
 // 文件职责：受控子进程调用：禁用 shell、限制输出/超时并绑定 npm registry。
-import { mkdtemp, writeFile, lstat, rm } from 'node:fs/promises';
+import { access, mkdtemp, writeFile, lstat, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import semver from 'semver';
 import { PACK_NPM_RANGE, OUTPUT_LIMIT } from '../config.js';
 import { normalizeRegistry, redact, anonymousHttpMode } from './security.js';
-import { locatePackageJson } from './tarball.js';
+import { locatePackageJson, tarOutputLines } from './tarball.js';
 
 export interface CommandOptions {
   cwd?: string;
@@ -76,6 +76,65 @@ export async function command(
   });
 }
 
+/** Windows 下 GNU tar 会把盘符路径误判为远程主机，需要 --force-local；bsdtar 会忽略该环境变量。 */
+export function tarEnvironment(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+) {
+  if (platform !== 'win32') return env;
+  const existing = env.TAR_OPTIONS?.trim();
+  if (existing?.split(/\s+/).includes('--force-local')) return env;
+  return { ...env, TAR_OPTIONS: [existing, '--force-local'].filter(Boolean).join(' ') };
+}
+
+export function tarCommand(args: string[], options: CommandOptions = {}) {
+  return command('tar', args, {
+    ...options,
+    env: tarEnvironment(options.env ?? process.env),
+  });
+}
+
+/** Windows 上 npm 是 .cmd 入口；自动探测随 Node 或全局 npm 安装的 npm-cli.js，避免要求 shell。 */
+export async function findNpmCliJs({
+  platform = process.platform,
+  env = process.env,
+  execPath = process.execPath,
+}: {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  execPath?: string;
+} = {}) {
+  if (env.npm_execpath && /\.(?:c?js|mjs)$/.test(env.npm_execpath))
+    return path.resolve(env.npm_execpath);
+  if (platform !== 'win32') return undefined;
+  const candidates = new Set<string>();
+  const add = (candidate: string | undefined) => {
+    if (candidate) candidates.add(path.resolve(candidate));
+  };
+  const execDir = path.dirname(execPath);
+  add(path.join(execDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'));
+  add(path.join(execDir, 'npm', 'node_modules', 'npm', 'bin', 'npm-cli.js'));
+  if (env.APPDATA) add(path.join(env.APPDATA, 'npm', 'node_modules', 'npm', 'bin', 'npm-cli.js'));
+  if (env.npm_execpath) {
+    add(
+      path.join(
+        path.dirname(path.resolve(env.npm_execpath)),
+        'node_modules',
+        'npm',
+        'bin',
+        'npm-cli.js',
+      ),
+    );
+  }
+  for (const candidate of candidates) {
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {}
+  }
+  return undefined;
+}
+
 async function configuredNpmCommand(args: string[], options: NpmOptions = {}) {
   const { registry, packageName, cache, ...execution } = options;
   const flags = [
@@ -93,11 +152,20 @@ async function configuredNpmCommand(args: string[], options: NpmOptions = {}) {
       flags.push(`--${packageName.split('/')[0]}:registry=${normalized}`);
   }
   // Windows 的 .cmd 入口依赖 shell；通过 npm run 注入 JS 入口，保持 shell 禁用。
-  if (process.env.npm_execpath && /\.(?:c?js|mjs)$/.test(process.env.npm_execpath)) {
-    return command(process.execPath, [process.env.npm_execpath, ...flags], execution);
+  const npmCli = await findNpmCliJs({ env: execution.env ?? process.env });
+  if (npmCli) return command(process.execPath, [npmCli, ...flags], execution);
+  if (process.platform === 'win32') {
+    const expected = path.join(
+      path.dirname(process.execPath),
+      'node_modules',
+      'npm',
+      'bin',
+      'npm-cli.js',
+    );
+    throw new Error(
+      `On Windows run through npm run cli -- ... (npm_execpath is required); or set $env:npm_execpath='${expected.replaceAll("'", "''")}'`,
+    );
   }
-  if (process.platform === 'win32')
-    throw new Error('On Windows run through npm run cli -- ... (npm_execpath is required)');
   return command('npm', flags, execution);
 }
 
@@ -109,9 +177,9 @@ export async function npmCommand(args: string[], options: NpmOptions = {}) {
     const file = args[1];
     if (!file || !path.isAbsolute(file))
       throw new Error('Anonymous HTTP publish requires an absolute verified tarball path');
-    const listing = (await command('tar', ['-tzf', file])).trim().split('\n');
+    const listing = tarOutputLines(await tarCommand(['-tzf', file]));
     const member = locatePackageJson(listing);
-    const manifest = JSON.parse(await command('tar', ['-xOf', file, '--', member]));
+    const manifest = JSON.parse(await tarCommand(['-xOf', file, '--', member]));
     if (manifest.publishConfig !== undefined)
       throw new Error(
         'Anonymous HTTP publish refuses package publishConfig; use HTTPS without modifying the original artifact',
@@ -123,7 +191,7 @@ export async function npmCommand(args: string[], options: NpmOptions = {}) {
     try {
       await lstat(path.join(directory, '.npmrc'));
       throw new Error(
-        'Anonymous HTTP mode refuses project .npmrc; use a clean working directory and HTTPS for authenticated registries',
+        `Anonymous HTTP mode refuses project .npmrc in the working directory or its ancestors (${path.join(directory, '.npmrc')}); use a clean directory outside directories containing .npmrc, or HTTPS for authenticated registries`,
       );
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;

@@ -16,7 +16,7 @@ nova-hm verify --bundle ./bundle-20261101
 
 `inputs/platform-closure.json` 记录父包、请求范围、锁中/补充解析来源、补充上下文，以及上游声明的 OS/CPU/libc。原项目锁保持原样。**此报告是采集证据，不是所有目标平台的运行验收证书。** 保持 `manifest.targets` 原有采集目标语义，不把上游平台声明冒充实测。
 
-**常用环境一次采：** 使用 `--all-platforms`，无需在每台机器重复收集。摘要按 Windows、macOS 的 x64/ARM64，以及 Linux 的 x64/ARM64 × glibc/musl，列出已收录制品中匹配元数据声明的数量。数量为零只是没有相应声明，不代表缺包或覆盖完整；纯 JS 包本就可能不声明平台。普通锁文件模式不做此项评估。`--json` 保留原有字段，并新增 `coverage.npm`；`manifest.targets` 不变。Windows 是采集目标，不代表 Hermes 可在 Windows 原生命令行运行（目前用 WSL）。
+**常用环境一次采：** 使用 `--all-platforms`，无需在每台机器重复收集。摘要按 Windows、macOS 的 x64/ARM64，以及 Linux 的 x64/ARM64 × glibc/musl，列出已收录制品中匹配元数据声明的数量。数量为零只是没有相应声明，不代表缺包或覆盖完整；纯 JS 包本就可能不声明平台。普通锁文件模式不做此项评估。`--json` 保留原有字段，并新增 `coverage.npm`；`manifest.targets` 不变。Windows 是采集目标；Hermes 自身也支持 Windows 原生运行（需 npm 11+ 与 GNU tar，详见 README），但采集到 Windows 平台文件仍不代表目标环境实机验收已完成。
 
 默认不加该选项时仍只收锁中条目，兼容原行为。非精确范围在采集时解析并冻结，换时间重采可能选中不同版本，请保留 bundle 和 report。不同上下文的同名不同版本均保留；相同包版本仍走既有 tarball 完整性去重/冲突校验。
 
@@ -91,6 +91,6 @@ npm 导入仍使用已有可续跑 run 状态、精确版本内容检查与临�
 
 - Git/工作区/file/alias 等非 registry 根规格或元数据边仍显式阻断；没有擅自重写第三方 package.json、执行 Git prepare 或把 Git 仓库冒充 npm 原始制品。URL 锁条目沿用已有回源身份核验，不等于任意私有 URL 包迁移。
 - 可选 peer 未选中的不自动添加；已解析 peer 跟随 npm 锁。`--legacy-peer-deps` 等受控参数仍显式记录。
-- 当前实现不新增原生 Windows 工具支持，按原项目要求在 WSL/Linux/macOS 使用；采集 Windows 平台文件不等于工具自身在 Windows 原生运行已通过。
+- 工具已补齐 Windows 原生运行兼容（自动探测 `npm-cli.js`、GNU tar `--force-local` 与 CRLF 文本输出解析）；采集 Windows 平台文件仍不等于目标环境实机验收已通过。
 - Hermes 本身仍需 Node、已验证 npm 11.19.0、系统 tar 和自身 dependencies。联网环境 `npm ci --ignore-scripts`、`npm run build` 后应另备其生产依赖/运行工具，内网不得用联网 `npx` 临时获取。跨系统不要直接搬某一机器的开发 node_modules。此更新不包含系统 Node/npm/tar 安装器。
 - SHA 校验保证内容一致，不代替供应商信任和漏洞/许可证审查。

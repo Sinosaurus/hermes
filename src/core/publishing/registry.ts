@@ -48,8 +48,13 @@ export async function tagsFor(api: Api, name: string, registry: string): Promise
       const match = /^([^\s:]+): ([^\s]+)$/.exec(line);
       if (!match || Object.hasOwn(tags, match[1])) throw failure('Invalid tag line');
       const [, tag, version] = match;
-      common.validateDistTag(tag);
-      common.validateIdentity({ name, version });
+      try {
+        common.validateDistTag(tag);
+        common.validateIdentity({ name, version });
+      } catch {
+        // registry 可能存在非标准/有歧义的 tag（如 release/3.5.1），跳过而不阻断整批。
+        continue;
+      }
       Object.defineProperty(tags, tag, { value: version, enumerable: true });
     }
   } catch {
@@ -58,14 +63,23 @@ export async function tagsFor(api: Api, name: string, registry: string): Promise
   return tags;
 }
 
-export async function remoteArtifact(api: Api, pkg: BundlePackage, registry: string) {
+export type RemoteArtifactResult =
+  | { exists: false }
+  | { exists: true; sha256: string; mismatch: boolean };
+
+export async function remoteArtifact(
+  api: Api,
+  pkg: BundlePackage,
+  registry: string,
+  options: { allowMismatch?: boolean } = {},
+): Promise<RemoteArtifactResult> {
   const dist = await query<{ tarball?: string }>(
     api,
     ['view', common.packageSpec(pkg), 'dist', '--json'],
     registry,
     pkg.name,
   );
-  if (dist === null) return false;
+  if (dist === null) return { exists: false };
   if (!dist || typeof dist !== 'object' || typeof dist.tarball !== 'string')
     throw failure(`Invalid remote metadata for ${common.packageSpec(pkg)}`);
   let tarball;
@@ -93,16 +107,15 @@ export async function remoteArtifact(api: Api, pkg: BundlePackage, registry: str
       registry,
       packageName: pkg.name,
     });
-    if (
-      artifact.sha256 !== pkg.sha256 ||
-      artifact.packageJson.name !== pkg.name ||
-      artifact.packageJson.version !== pkg.version
-    )
+    if (artifact.packageJson.name !== pkg.name || artifact.packageJson.version !== pkg.version)
+      throw failure(`Artifact conflict for ${common.packageSpec(pkg)}`);
+    const mismatch = artifact.sha256 !== pkg.sha256;
+    if (mismatch && !options.allowMismatch)
       throw failure(`Artifact conflict for ${common.packageSpec(pkg)}`);
     api.stats.downloaded++;
     api.stats.downloadBytes += artifact.size ?? (await stat(artifact.file)).size;
     api.progress();
-    return true;
+    return { exists: true, sha256: artifact.sha256, mismatch };
   } catch (error) {
     if (error.message?.startsWith('Artifact conflict')) throw error;
     throw failure(`Cannot verify remote artifact for ${common.packageSpec(pkg)}`, error);

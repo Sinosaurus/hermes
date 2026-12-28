@@ -1,6 +1,11 @@
 // 文件职责：tarball 成员布局校验：定位唯一顶层目录下的 package.json。
 import path from 'node:path';
 
+/** tar 在 Windows 上可能输出 CRLF；统一换行后再按行解析，避免把 `\r` 误判为不安全成员。 */
+export function tarOutputLines(output: string) {
+  return output.replace(/\r\n?/g, '\n').trim().split('\n');
+}
+
 /**
  * npm 归档通常以 package/ 为顶层目录，但 @types/* 等归档使用包名（如 node/）。
  * 这里只接受唯一顶层目录，允许顶层目录内不越界的 `.` 路径段（如 package/./dist/index.cjs），

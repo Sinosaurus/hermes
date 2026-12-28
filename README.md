@@ -8,7 +8,15 @@
 
 需要 Node 22.12+、24.x 或 26+（推荐 Node 24）、npm >10（即 npm 11+）和系统 `tar`。
 
-当前使用流程面向 macOS/Linux；Windows 请在 WSL 中执行。
+macOS/Linux 可直接运行，Windows 原生环境也支持：
+
+- Windows 需要 npm 11+ 与 GNU tar（推荐使用 Git for Windows 自带的 GNU tar 并加入 `PATH`）。工具会在 Windows 自动追加 `TAR_OPTIONS=--force-local`，并兼容 tar 的 CRLF 文本输出；系统自带的 bsdtar 可能不支持这些 GNU 行为。
+- 工具会通过 `npm run` 注入的 `npm_execpath`、当前 Node 安装目录或 `%APPDATA%` 自动探测 `npm-cli.js`。如仍报 `npm_execpath is required`，可运行 `npm run cli -- ...`，或按报错给出的路径设置：
+
+```powershell
+$env:npm_execpath='C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js'
+nova-hm --help
+```
 
 ```sh
 npm install -g @nova-cbb/hermes
@@ -74,7 +82,41 @@ nova-hm promote
 nova-hm rollback
 ```
 
-已有正式 tag 指向不同版本时，覆盖需要显式 `--overwrite-tags`；回滚保留已上传版本。资源审查和[验收记录](https://github.com/Sinosaurus/hermes/blob/main/docs/architecture.md#7-验收契约)必须与实际批次一致。
+已有正式 tag 指向不同版本时，覆盖需要显式 `--overwrite-tags`；正式提升会一次性列出全部覆盖/外部冲突，建议先只读预演：
+
+```sh
+# 只读列出 tag 变更、覆盖冲突与外部变更；不要求 acceptance.json，不写 state 或远端
+nova-hm promote --dry-run
+```
+
+回滚保留已上传版本。目标已有同 `name@version` 但 tarball 字节不同（如仅打包/成员顺序差异）时，`plan`/`import` 默认汇总列出全部冲突并拒绝；确认可复用已有制品后，可给 `plan`/`import` 加 `--reuse-existing`，工具会复用远端正本并记录 `sha256Mismatch`/`remoteSha256`，不会覆盖远端版本。资源审查和[验收记录](https://github.com/Sinosaurus/hermes/blob/main/docs/architecture.md#7-验收契约)必须与实际批次一致。
+
+资源审查完成后，在收集目录的 `resources.json` 写入 `review.status: "reviewed"` 和非空 `review.evidence`（本批无额外资源时可用 `resources: []`），再重新执行 `collect` 生成新 bundle；不要修改已冻结的旧 `manifest.json`。`acceptance.json` 完整字段模板如下（`manifestDigest`、`targets` 原样取自本次 run 的 `identity.json`，端点与该 run 一致）：
+
+```json
+{
+  "status": "passed",
+  "manifestDigest": "identity.json 中的 manifestDigest",
+  "writeRegistry": "https://npm.intranet.example/hosted/",
+  "readRegistry": "https://npm.intranet.example/group/",
+  "targets": [
+    {
+      "os": "linux",
+      "cpu": "x64",
+      "node": "v24.21.0",
+      "nodeAbi": "137",
+      "libc": "glibc"
+    }
+  ],
+  "resourceReview": "reviewed",
+  "evidence": [
+    "acceptance/install-build-run.log：测试人员/任务、时间、客户端版本及实际安装/构建/运行结果",
+    "acceptance/network-and-resources.md：空缓存、外网阻断、被拦截请求、资源路径与摘要、scripts 许可记录"
+  ]
+}
+```
+
+`promote` 失败时会指出具体不匹配字段（`Acceptance record must match: <字段> ...`）；`resourceReview` 或冻结 manifest 内的资源审查仍为 `pending` 时，必须先按上述流程完成审查并重新收集/导入新批次。
 
 ## 常用默认值
 
@@ -113,4 +155,6 @@ nova-hm recover --help
 
 ## HTTP 私服
 
-现有 HTTP 私服可通过 `--allow-http-registry <完整地址>` 显式启用匿名隔离模式。默认仍要求 HTTPS，不通过 HTTP 发送密码或 token。参见 [HTTP 接入与真实验收](docs/http-registry.md)。
+现有 HTTP 私服可通过 `--allow-http-registry <完整地址>` 显式启用匿名隔离模式。默认仍要求 HTTPS，不通过 HTTP 发送密码或 token；该开关不是“带登录 HTTP 私服”的认证通道，带 token/密码的私服必须使用可信 HTTPS（或在受控环境中建立 HTTPS/SSH 回环隧道）。
+
+匿名 HTTP 模式使用隔离的临时 npm 配置，并拒绝运行目录及其任意祖先目录中的 `.npmrc`（包括 `~/.npmrc`）；不需要删除或清空 `HOME`，请改用不在含 `.npmrc` 目录树下的工作目录（如 `/tmp/hermes-clean` 或 `C:\hermes-clean`），并显式传入 `--bundle`、`--run`、`--registry`。报错会给出具体被拒绝的 `.npmrc` 路径。参见 [HTTP 接入与真实验收](docs/http-registry.md)。

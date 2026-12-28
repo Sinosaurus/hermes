@@ -60,21 +60,52 @@ export async function promoteRun(runDir: string, options: PublishOptions = {}) {
     if (!['versions-ready', 'promoting', 'promotion-failed', 'promoted'].includes(state.phase))
       throw failure('Import has not reached versions-ready');
     await verifyRunBundle(identity);
-    const accepted = await acceptance(identity, options.acceptanceFile);
     const api = adapters(options, 'promote');
-    await verifyAll(api, identity, state, dir);
     const totalTags = identity.manifest.tagPlan.reduce(
       (total, plan) => total + Object.keys(plan.set).length,
       0,
     );
     const progress = { completed: 0 };
-    api.progress({
-      phase: 'promote-tags',
-      completed: progress.completed,
-      total: totalTags,
-      name: undefined,
-      version: undefined,
-    });
+    const reportTagProgress = () =>
+      api.progress({
+        phase: 'promote-tags',
+        completed: progress.completed,
+        total: totalTags,
+        name: undefined,
+        version: undefined,
+      });
+    if (options.dryRun) {
+      await verifyAll(api, identity, state, dir, false);
+      reportTagProgress();
+      if (state.phase === 'promoted') {
+        await verifyPromotedTags(api, identity, progress);
+        return {
+          ...result(identity, state, api),
+          dryRun: true as const,
+          tagChanges: [],
+          externalConflicts: [],
+          overwriteConflicts: [],
+        };
+      }
+      const preview = await plannedTagChanges(
+        api,
+        identity,
+        state,
+        options.overwriteTags,
+        progress,
+        true,
+      );
+      return {
+        ...result(identity, state, api),
+        dryRun: true as const,
+        tagChanges: preview.changes,
+        externalConflicts: preview.externalConflicts,
+        overwriteConflicts: preview.overwriteConflicts,
+      };
+    }
+    const accepted = await acceptance(identity, options.acceptanceFile);
+    await verifyAll(api, identity, state, dir);
+    reportTagProgress();
     if (state.phase === 'promoted') {
       await verifyPromotedTags(api, identity, progress);
       await cleanupTemporary(api, identity, state, dir);
@@ -84,13 +115,17 @@ export async function promoteRun(runDir: string, options: PublishOptions = {}) {
     state.phase = 'promoting';
     await persist(dir, state);
     try {
-      const changes = await plannedTagChanges(
+      const { changes, externalConflicts, overwriteConflicts } = await plannedTagChanges(
         api,
         identity,
         state,
         options.overwriteTags,
         progress,
       );
+      if (externalConflicts.length)
+        throw failure(`Tag changed outside this run: ${externalConflicts.join(', ')}`);
+      if (overwriteConflicts.length && !options.overwriteTags)
+        throw failure(`Existing tag requires --overwrite-tags: ${overwriteConflicts.join(', ')}`);
       await applyTagChanges(api, identity, state, dir, changes, progress);
     } catch (error) {
       await restoreTags(api, identity, state, dir);

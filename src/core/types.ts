@@ -188,6 +188,7 @@ export interface RunIdentity {
   registry: string;
   readRegistry: string;
   recovery: boolean;
+  reuseExisting?: boolean;
   manifestDigest: string;
   manifest: Manifest;
   tagSnapshot: Record<string, Tags>;
@@ -217,7 +218,10 @@ export interface RunState {
   runId: string;
   identityDigest: string;
   phase: string;
-  versions: Record<string, { status: string; sha256: string }>;
+  versions: Record<
+    string,
+    { status: string; sha256: string; remoteSha256?: string; sha256Mismatch?: boolean }
+  >;
   temporaryTags: Record<string, { versions: string[]; status: string }>;
   tagIntents: TagIntent[];
   attempts: number;

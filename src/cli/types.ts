@@ -21,9 +21,11 @@ export interface CliOptions {
   bundle?: string;
   readRegistry?: string;
   recovery?: boolean;
+  reuseExisting?: boolean;
   run?: string;
   acceptance?: string;
   overwriteTags?: boolean;
+  dryRun?: boolean;
 }
 export interface OutputStream {
   isTTY?: boolean;
@@ -36,4 +38,5 @@ export type CommandResult =
   | Awaited<ReturnType<typeof import('../core/resource-export.js').exportResources>>
   | Awaited<ReturnType<typeof import('./actions.js').collectAction>>
   | Awaited<ReturnType<typeof import('../core/publish.js').planImport>>
-  | Awaited<ReturnType<typeof import('../core/publish.js').importBundle>>;
+  | Awaited<ReturnType<typeof import('../core/publish.js').importBundle>>
+  | Awaited<ReturnType<typeof import('../core/publish.js').promoteRun>>;

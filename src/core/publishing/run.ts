@@ -90,6 +90,7 @@ export async function createImportRun(
     registry,
     readRegistry,
     recovery: options.recovery === true,
+    reuseExisting: options.reuseExisting === true,
     manifestDigest: plan.manifestDigest,
     manifest: plan.manifest,
     tagSnapshot: plan.tagSnapshot,
@@ -123,7 +124,8 @@ export async function resumeImportRun(
     identity.bundle !== absoluteBundle ||
     identity.registry !== registry ||
     identity.readRegistry !== readRegistry ||
-    identity.recovery !== (options.recovery === true)
+    identity.recovery !== (options.recovery === true) ||
+    Boolean(identity.reuseExisting) !== (options.reuseExisting === true)
   )
     throw failure('Resume must use the same bundle, write/read registry and recovery mode');
   await verifyRunBundle(identity);

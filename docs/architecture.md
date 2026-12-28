@@ -70,7 +70,7 @@ flowchart TD
 
 ## 2. 工具链与支持范围
 
-运行需要 **Node.js 22.12+ 或 24+（推荐 Node 24 LTS）、npm 11.19.0、系统 `tar`**。npm 版本为打包路径的硬校验；Node 24.21.0 是本地钩子验证所用版本。不要用旧 npm 的目录 `pack --ignore-scripts` 推断 prepare 已禁用。首版操作说明面向 POSIX 环境；Windows 原生路径、权限和 tar 行为需另外验证，可先在 WSL 使用。
+运行需要 **Node.js 22.12+ 或 24+（推荐 Node 24 LTS）、npm 11.19.0、系统 `tar`**。npm 版本为打包路径的硬校验；Node 24.21.0 是本地钩子验证所用版本。不要用旧 npm 的目录 `pack --ignore-scripts` 推断 prepare 已禁用。POSIX 与 Windows 原生环境均受支持；Windows 下推荐使用 GNU tar（如 Git for Windows 自带版本）并加入 `PATH`，工具自动追加 `TAR_OPTIONS=--force-local` 并兼容 CRLF 输出；npm 入口会自动探测，必要时可通过 `npm run cli -- ...` 或按报错给出的完整路径设置 `npm_execpath`（完整说明见 README）。
 
 ```sh
 # 以下在 @nova-cbb/hermes 发布后适用。
@@ -126,7 +126,7 @@ nova-hm --help
 | `plan/import --registry` / `--read-registry`                          | 当前 npm 有效 registry 配置 / 同写端点                                  |
 | `collect/recover --resources`                                         | 当前目录已有的 `resources.json`；不存在则保留 `resourceReview: pending` |
 | `--package` / `--allow-host` / `--allow-link-root` / `--install-flag` | 空列表；按需重复传入                                                    |
-| `--repack` / `--recovery` / `--overwrite-tags`                        | `false`；仅显式开启                                                     |
+| `--repack` / `--recovery` / `--reuse-existing` / `--overwrite-tags`   | `false`；仅显式开启；`--dry-run` 只读预演（不要求验收文件）             |
 | `--progress` / `--json`                                               | `auto` / `false`；终端摘要，重定向 JSON                                 |
 | `inventory --out`                                                     | 不写文件，输出到 stdout                                                 |
 
@@ -396,11 +396,11 @@ nova-hm promote \
 nova-hm rollback --run /absolute/path/to/runs/batch-a
 ```
 
-`--read-registry` 默认等于写端点；存在聚合读路由必须显式填写。`plan` 只读，不创建 run。它查询目标精确版本；已存在则下载并比对实际 SHA-256，不能只信元数据。目标返回的 tarball 当前要求与写 registry 同 origin（协议/主机/端口），不接受另一个 CDN 域名；部署前核对反向代理下载地址。相同内容复用，不同内容阻断，只有明确 E404 才视为缺失。目标权限若会将无权访问伪装成 404，应先用管理员/测试命名空间核对，CLI 无法区分伪装响应。
+`--read-registry` 默认等于写端点；存在聚合读路由必须显式填写。`plan` 只读，不创建 run。它查询目标精确版本；已存在则下载并比对实际 SHA-256，不能只信元数据。目标返回的 tarball 当前要求与写 registry 同 origin（协议/主机/端口），不接受另一个 CDN 域名；部署前核对反向代理下载地址。相同内容复用，不同内容默认汇总列出全部冲突并阻断，只有明确 E404 才视为缺失。若确认同 `name@version` 的打包字节差异可接受，可加 `--reuse-existing` 复用远端正本并在 run 记录 `sha256Mismatch`/`remoteSha256`（不会覆盖远端版本）。目标权限若会将无权访问伪装成 404，应先用管理员/测试命名空间核对，CLI 无法区分伪装响应。读取 dist-tag 时，单个非法或歧义的 tag/版本会被跳过并保留其余 tag；`collect` 生成 `tagPlan` 时也会排除自身校验器拒绝的 tag，并在 `excluded` 中记录 `invalid-dist-tag`。
 
 `import` 先保存身份与原始 tags，再用本 run 的随机临时 tag 发布已有 `.tgz`，全部回读一致后返回 `versions-ready`。该结果只表示版本已就绪。发布超时后先查目标，已成功则继续，不盲目重复上传。可用同一命令和 run 续跑；回滚完成的 run 关闭，新导入用新目录。
 
-`promote` 重新校验 bundle、目标版本和验收记录，再逐项执行正式 tag。源 tag 目标不在本批则排除，不补最高版本为 latest。已有正式 tag 指向不同版本默认拒绝覆盖；审查 plan 和原始快照后，确需替换才加 `--overwrite-tags`。中途失败尝试条件恢复已执行 tags，并保留状态；不要以修改 state 消除错误。
+`promote` 重新校验 bundle、目标版本和验收记录，再逐项执行正式 tag。源 tag 目标不在本批则排除，不补最高版本为 latest。已有正式 tag 指向不同版本默认拒绝覆盖，并一次性列出全部覆盖冲突与外部变更；审查 plan 和原始快照后，确需替换才加 `--overwrite-tags`。可先执行 `promote --dry-run`：只读预演全部 tag 变更/覆盖冲突/外部冲突，不要求 `acceptance.json`，不写 state 或远端 tag；确认后再正式提升。中途失败尝试条件恢复已执行 tags，并保留状态；不要以修改 state 消除错误。
 
 `rollback` 不删除版本。当前 tag 仍等于本 run 写入值时才恢复旧值/移除新 tag，否则登记冲突。临时 tag 只清理本 run 拥有的值；清理失败留待续跑。tag API 的读取和写入不是原子 CAS，维护窗口/单写者条件不能省略。tag 恢复不会改变已安装项目的锁、缓存、业务部署或资源入口。
 
@@ -431,7 +431,7 @@ nova-hm rollback --run /absolute/path/to/runs/batch-a
 }
 ```
 
-CLI 检查状态、摘要、读写 registry、平台声明、resourceReview 和非空 evidence；同时要求冻结 manifest 内的资源审查已通过。证据文件由交付记录保存，CLI 不验证证据内容真实性，也不自动运行业务 scripts。
+CLI 检查状态、摘要、读写 registry、平台声明、resourceReview 和非空 evidence；错误会指出具体不匹配的字段（`Acceptance record must match: <字段> ...`）。同时要求冻结 manifest 内的资源审查已通过：在 `resources.json` 中填写 `review.status: "reviewed"` 与非空 `review.evidence` 后重新收集新 bundle（不可修改旧 manifest），再导入/提升；仅改 `acceptance.json` 不能把 `pending` 变为 `reviewed`。证据文件由交付记录保存，CLI 不验证证据内容真实性，也不自动运行业务 scripts。
 
 验收先在干净环境禁安装脚本确认依赖/制品，再在另一干净环境按已审查脚本许可安装并运行实际功能。只允许内网私服及交付资源，使用空包缓存和业务实际 scope/聚合读路由；不能靠用户旧缓存或代理回源掩盖缺项。锁中的绝对外网 URL、内嵌 shrinkwrap、平台跳过和 optional 静默降级都要核对。需要改消费锁时保留源锁，单独生成并审查内网副本，不能改 integrity 绕过验证。
 
@@ -440,7 +440,7 @@ CLI 检查状态、摘要、读写 registry、平台声明、resourceReview 和�
 ## 8. 运维与未覆盖项
 
 - 默认路径相对当前工作目录，跨目录操作可使用明确绝对路径；run 置于 bundle 外，恢复输出置于原安装树外。先预估 tarball、资源、staging、缓存、发布请求编码和私服空间。
-- 认证和 CA 使用现有受控 npm 配置。registry 只接受 HTTPS，回环本地测试允许 HTTP；确认 hosted 写端点、scope 路由和实际 tarball 地址。
+- 认证和 CA 使用现有受控 npm 配置。默认要求 HTTPS，回环本地测试允许 HTTP；非回环 HTTP 仅可按 [HTTP 接入与验收](./http-registry.md) 显式授权为匿名隔离模式，不发送凭据。确认 hosted 写端点、scope 路由和实际 tarball 地址。
 - 收集失败目录不可当作完整 bundle 导入。普通失败可保留现场后新建输出；已冻结批次修复另建批次。
 - `.lock` 残留先核对记录中的进程、机器和执行状态，确认无写者后才人工移除；不自动抢占。
 - 状态和原始 tag 快照备份并限制权限。禁止同时从另一 run/机器修改同仓库 tags。

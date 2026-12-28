@@ -18,7 +18,21 @@ nova-hm import --bundle ./bundle --run ./runs/http-check \
 
 `collect`、`recover`、`plan`、`import`、`promote`、`rollback` 使用同一授权规则。续跑及读取已保存 run 时仍需重新提供开关；不能由 bundle 或 run 文件自行授权网络端点。其他地址、协议、端口和路径不自动获准。显式资源清单的远程下载保持原 HTTPS 策略。
 
-HTTP 模式使用隔离的匿名 npm 配置，不继承用户认证配置；项目目录中的 `.npmrc` 会阻止该模式，避免项目级配置绕过隔离。请在不含 `.npmrc` 的独立工作目录运行，并显式传入 registry、bundle、run。匿名 HTTP 发布还拒绝含 `publishConfig` 的制品，防止包内配置重新引入认证或更改端点；不会改写第三方包来绕过检查。npm 自身的下载重定向机制仍存在，精确端点授权不是完整网络沙箱，网络出口应由部署环境另行限制。这个模式不用于认证发布：遇到 `ENEEDAUTH`、401 或 403 时停下，改用有证书校验的 HTTPS 端点后走正常认证流程，不要写入虚假 token 或关闭 SSL 校验。
+HTTP 模式使用隔离的匿名 npm 配置，不继承用户认证配置；它会从运行目录逐级向上检查，拒绝运行目录及其任意祖先目录中的 `.npmrc`（包括 `~/.npmrc`），避免项目级或用户级配置绕过隔离。**该模式不用于带登录凭据的 HTTP 私服**：带 token/密码时请改用有证书校验的 HTTPS（或在受控环境中建立 HTTPS/SSH 回环隧道），不要期待通过 `--allow-http-registry` 发送凭据。
+
+无需删除 `~/.npmrc` 或清空 `HOME`；请把 `--bundle`、`--run` 指向实际路径，并在不在含 `.npmrc` 目录树下的独立工作目录执行，例如：
+
+```sh
+mkdir -p /tmp/hermes-clean
+cd /tmp/hermes-clean
+nova-hm import \
+  --bundle /path/to/bundle \
+  --run /path/to/runs/http-check \
+  --registry http://62.234.19.31:4873/ \
+  --allow-http-registry http://62.234.19.31:4873/
+```
+
+Windows 可使用不在用户主目录下的 `C:\hermes-clean`。如果无法避开 `.npmrc` 又需要认证，说明当前 HTTP 匿名模式不适用，必须改走 HTTPS。拒绝报错会给出具体被命中的 `.npmrc` 路径。匿名 HTTP 发布还拒绝含 `publishConfig` 的制品，防止包内配置重新引入认证或更改端点；不会改写第三方包来绕过检查。npm 自身的下载重定向机制仍存在，精确端点授权不是完整网络沙箱，网络出口应由部署环境另行限制。这个模式不用于认证发布：遇到 `ENEEDAUTH`、401 或 403 时停下，改用有证书校验的 HTTPS 端点后走正常认证流程，不要写入虚假 token 或关闭 SSL 校验。
 
 ## 是否需要静态服务器
 

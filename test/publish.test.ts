@@ -17,7 +17,12 @@ const npmError = (code) =>
 
 async function fixture(
   t,
-  { artifactKind = 'registry-original', resourceReview = 'reviewed', versions = ['1.0.0'] } = {},
+  {
+    artifactKind = 'registry-original',
+    resourceReview = 'reviewed',
+    versions = ['1.0.0'],
+    tags,
+  } = {},
 ) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'offline-npm-publish-test-'));
   t.onTestFinished(() => rm(root, { recursive: true, force: true }));
@@ -54,7 +59,7 @@ async function fixture(
     status: 'complete',
     packages: pkgs,
     files,
-    tagPlan: [{ name: pkg.name, set: { latest: versions.at(-1) } }],
+    tagPlan: [{ name: pkg.name, set: tags ?? { latest: versions.at(-1) } }],
     resources: [],
     targets: [{ os: 'linux', cpu: 'x64', node: 'v24.21.0', abi: '137', libc: 'glibc' }],
     resourceReview: {
@@ -216,19 +221,71 @@ test('包级 tag 查询解析真实 npm 文本，支持仅有预发布 tag 的�
   });
 });
 
-test('tag 查询拒绝畸形、重复及非法 tag 或版本文本', async () => {
+test('tag 查询拒绝畸形、重复及非法行，跳过单个非法 tag 或版本并保留其余', async () => {
   for (const output of [
     '',
     'latest 1.0.0',
     'latest: 1.0.0\nlatest: 2.0.0',
     ' latest: 1.0.0\n',
     'latest: 1.0.0 \n',
-    'v1: 1.0.0',
-    'latest: not-a-version',
   ]) {
     const api = adapters({ adapter: { npmCommand: async () => output } }, 'plan');
     await assert.rejects(tagsFor(api, 'demo-package', REGISTRY), /Invalid dist-tag snapshot/);
   }
+  const mixed = adapters(
+    {
+      adapter: {
+        npmCommand: async () =>
+          'release/3.5.1: 1.0.0\nv1: 1.0.0\nlatest: not-a-version\nstable: 1.0.0\n',
+      },
+    },
+    'plan',
+  );
+  assert.deepEqual(await tagsFor(mixed, 'demo-package', REGISTRY), { stable: '1.0.0' });
+});
+
+test('registry 上单个非法 dist-tag 不阻断整次 plan/import', async (t) => {
+  const f = await fixture(t);
+  const remote = registryAdapter();
+  remote.seed({ ...f.pkg, version: '0.9.0' }, { latest: '0.9.0', 'release/3.5.1': '0.9.0' });
+  const plan = await planImport(f.bundle, options(f, remote));
+  assert.equal(plan.packages[0].action, 'publish');
+  const imported = await importBundle(f.bundle, options(f, remote));
+  assert.equal(imported.phase, 'versions-ready');
+  assert.equal(remote.get(f.pkg.name).tags.latest, '0.9.0');
+});
+
+test('plan 汇总全部同版本字节冲突，import --reuse-existing 复用并记录远端差异', async (t) => {
+  const f = await fixture(t, { versions: ['1.0.0', '2.0.0'] });
+  const remote = registryAdapter();
+  for (const pkg of f.pkgs) remote.seed({ ...pkg, sha256: 'different-bytes' });
+  await assert.rejects(
+    planImport(f.bundle, options(f, remote)),
+    /Artifact conflict for 2 packages: demo-package@1\.0\.0, demo-package@2\.0\.0/,
+  );
+  const runDir = path.join(f.root, 'run-reuse');
+  await assert.rejects(
+    importBundle(f.bundle, { ...options(f, remote), runDir }),
+    /Artifact conflict for 2 packages: demo-package@1\.0\.0, demo-package@2\.0\.0/,
+  );
+  const plan = await planImport(f.bundle, options(f, remote, { reuseExisting: true }));
+  assert.ok(
+    plan.packages.every(
+      (pkg) =>
+        pkg.action === 'reuse' && pkg.sha256Mismatch && pkg.remoteSha256 === 'different-bytes',
+    ),
+  );
+  const imported = await importBundle(
+    f.bundle,
+    options(f, remote, { reuseExisting: true, runDir }),
+  );
+  assert.equal(imported.phase, 'versions-ready');
+  assert.equal(remote.calls.publish.length, 0);
+  assert.ok(
+    Object.values(imported.versions).every(
+      (version) => version.sha256Mismatch && version.remoteSha256 === 'different-bytes',
+    ),
+  );
 });
 
 test('tag 查询只将 E404 或当前包的明确空 tag 错误视为空快照', async () => {
@@ -426,23 +483,76 @@ test('promotion binds acceptance to both endpoints, targets, digest and resource
   const f = await fixture(t);
   const remote = registryAdapter();
   await importBundle(f.bundle, options(f, remote));
-  for (const override of [
-    { readRegistry: REGISTRY },
-    { writeRegistry: READ_REGISTRY },
-    { manifestDigest: 'wrong' },
-    { targets: [{ os: 'darwin' }] },
-    { evidence: [] },
-    { resourceReview: 'pending' },
+  for (const [override, expected] of [
+    [{ status: 'failed' }, /status must be "passed"/],
+    [{ readRegistry: REGISTRY }, /readRegistry/],
+    [{ writeRegistry: READ_REGISTRY }, /writeRegistry/],
+    [{ writeRegistry: 'http://registry.example' }, /writeRegistry/],
+    [{ manifestDigest: 'wrong' }, /manifestDigest/],
+    [{ targets: [{ os: 'darwin' }] }, /targets/],
+    [{ evidence: [] }, /evidence/],
+    [{ evidence: [''] }, /evidence/],
+    [{ resourceReview: 'pending' }, /resourceReview/],
   ]) {
     await assert.rejects(
       promoteRun(f.runDir, {
         adapter: remote.adapter,
         acceptanceFile: await acceptanceFile(f, override),
       }),
-      /Acceptance record must match/,
+      expected,
     );
   }
   assert.equal(remote.calls.tag.length, 0);
+});
+
+test('promote --dry-run 只读预览覆盖冲突与变更，正式 promote 汇总全部冲突', async (t) => {
+  const f = await fixture(t, { tags: { latest: '1.0.0', stable: '1.0.0' } });
+  const remote = registryAdapter();
+  remote.seed({ name: f.pkg.name, version: '0.9.0' }, { latest: '0.9.0', stable: '0.8.0' });
+  await importBundle(f.bundle, options(f, remote));
+  const stateBefore = await readFile(path.join(f.runDir, 'state.json'));
+  const tagsBefore = { ...remote.get(f.pkg.name).tags };
+  const tagCallsBefore = remote.calls.tag.length;
+  const preview = await promoteRun(f.runDir, { adapter: remote.adapter, dryRun: true });
+  assert.equal(preview.dryRun, true);
+  assert.equal(preview.tagChanges.length, 2);
+  assert.deepEqual(preview.overwriteConflicts, [
+    'demo-package:latest (0.9.0 -> 1.0.0)',
+    'demo-package:stable (0.8.0 -> 1.0.0)',
+  ]);
+  assert.deepEqual(preview.externalConflicts, []);
+  assert.ok(preview.tagChanges.every((change) => change.requiresOverwrite));
+  assert.deepEqual(remote.get(f.pkg.name).tags, tagsBefore);
+  assert.equal(remote.calls.tag.length, tagCallsBefore);
+  assert.deepEqual(await readFile(path.join(f.runDir, 'state.json')), stateBefore);
+  await assert.rejects(
+    promoteRun(f.runDir, {
+      adapter: remote.adapter,
+      acceptanceFile: await acceptanceFile(f),
+    }),
+    /Existing tag requires --overwrite-tags: demo-package:latest .*demo-package:stable/,
+  );
+});
+
+test('promote --dry-run 报告外部修改的 tag，正式 promote 拒绝并列出外部冲突', async (t) => {
+  const f = await fixture(t);
+  const remote = registryAdapter();
+  remote.seed(f.pkg, { latest: '0.9.0' });
+  await importBundle(f.bundle, options(f, remote));
+  remote.seed({ name: f.pkg.name, version: '0.8.0' }, { latest: '0.8.0' });
+  const preview = await promoteRun(f.runDir, { adapter: remote.adapter, dryRun: true });
+  assert.deepEqual(preview.externalConflicts, [
+    'demo-package:latest (expected 0.9.0, found 0.8.0)',
+  ]);
+  assert.deepEqual(preview.tagChanges, []);
+  await assert.rejects(
+    promoteRun(f.runDir, {
+      adapter: remote.adapter,
+      acceptanceFile: await acceptanceFile(f),
+    }),
+    /Tag changed outside this run: demo-package:latest/,
+  );
+  assert.equal(remote.get(f.pkg.name).tags.latest, '0.8.0');
 });
 
 test('formal tag overwrite requires a gate; successful promotion cleans its temporary tag and rollback retains versions', async (t) => {

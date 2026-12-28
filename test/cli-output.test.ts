@@ -129,6 +129,60 @@ test('human summary states coverage uncertainty and actionable next steps', () =
   assert.match(stream.text(), /下一步：nova-hm plan/);
 });
 
+test('dry-run 摘要列出 tag 变更、覆盖冲突与下一步，不输出正式写入状态', () => {
+  const stream = capture(true);
+  writeResult(
+    'promote',
+    {
+      dryRun: true,
+      phase: 'versions-ready',
+      registry: 'https://registry.internal/',
+      tagChanges: [
+        {
+          name: 'demo-package',
+          tag: 'latest',
+          before: '0.9.0',
+          after: '1.0.0',
+          status: 'pending',
+          requiresOverwrite: true,
+        },
+      ],
+      overwriteConflicts: ['demo-package:latest (0.9.0 -> 1.0.0)'],
+      externalConflicts: [],
+    },
+    {},
+    stream,
+  );
+  assert.match(stream.text(), /只读预演：1 项 tag 变更；覆盖冲突 1 项；外部变更 0 项/);
+  assert.match(stream.text(), /demo-package:latest\s+0\.9\.0 -> 1\.0\.0（需 --overwrite-tags）/);
+  assert.match(stream.text(), /--overwrite-tags/);
+});
+
+test('failure hints explain anonymous HTTP boundaries and Windows npm_execpath discovery', () => {
+  const http = capture(true);
+  writeFailure(
+    new Error(
+      'Anonymous HTTP mode refuses project .npmrc in the working directory or its ancestors (/home/user/.npmrc); use a clean directory outside directories containing .npmrc, or HTTPS for authenticated registries',
+    ),
+    {},
+    http,
+    true,
+  );
+  assert.match(http.text(), /仅用于匿名 HTTP/);
+  assert.match(http.text(), /HTTPS/);
+  const windows = capture(true);
+  writeFailure(
+    new Error(
+      "On Windows run through npm run cli -- ... (npm_execpath is required); or set $env:npm_execpath='C:\\node\\node_modules\\npm\\bin\\npm-cli.js'",
+    ),
+    {},
+    windows,
+    true,
+  );
+  assert.match(windows.text(), /npm_execpath/);
+  assert.match(windows.text(), /npm-cli\.js/);
+});
+
 test('human output uses a quiet grouping and respects NO_COLOR', (t) => {
   const previous = process.env.NO_COLOR;
   t.onTestFinished(() => {
