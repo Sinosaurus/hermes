@@ -131,6 +131,18 @@ test('lock traversal preserves nested identities and blocks links, Git and crede
   );
 });
 
+test('bundle tag plans exclude dist-tags rejected by the plan validator', () => {
+  const plans = tagPlanFromSnapshots(
+    new Map([['@upsetjs/venn.js', { 'v2.0.0': '2.0.0', latest: '2.0.0' }]]),
+    [{ name: '@upsetjs/venn.js', version: '2.0.0' }],
+  );
+
+  assert.deepEqual(plans[0].set, { latest: '2.0.0' });
+  assert.deepEqual(plans[0].excluded, [
+    { tag: 'v2.0.0', version: '2.0.0', reason: 'invalid-dist-tag' },
+  ]);
+});
+
 test('SRI checks use the strongest available algorithm and fail closed', async (t) => {
   const root = await fixture(t),
     file = path.join(root, 'content');

@@ -45,15 +45,15 @@ export function tagPlanFromSnapshots(snapshots: Map<string, Tags>, packages: Pac
     const set: Tags = {},
       excluded: { tag: string; version: string; reason: string }[] = [];
     for (const [tag, version] of Object.entries(sourceTags)) {
-      if (!present.has(`${name}@${version}`))
+      if (!present.has(`${name}@${version}`)) {
         excluded.push({ tag, version, reason: 'version-not-in-batch' });
-      else {
-        try {
-          validateDistTag(tag);
-          set[tag] = version;
-        } catch {
-          excluded.push({ tag, version, reason: 'invalid-dist-tag' });
-        }
+        continue;
+      }
+      try {
+        validateDistTag(tag);
+        set[tag] = version;
+      } catch {
+        excluded.push({ tag, version, reason: 'invalid-dist-tag' });
       }
     }
     return { name, sourceTags, set, excluded };
