@@ -37,8 +37,11 @@ test('registry and input boundaries reject credentials and non-registry specs', 
     'https://registry.example/hosted/',
   );
   assert.equal(normalizeRegistry('http://127.0.0.1:1234'), 'http://127.0.0.1:1234/');
+  assert.equal(normalizeRegistry('http://10.0.0.8:4873/npm'), 'http://10.0.0.8:4873/npm/');
+  assert.equal(normalizeRegistry('http://registry.internal/'), 'http://registry.internal/');
   for (const value of [
-    'http://registry.example',
+    'http://registry.npmjs.org',
+    'http://registry.npmmirror.com',
     'https://user:secret@registry.example',
     'https://registry.example/?token=secret',
   ])
@@ -315,9 +318,9 @@ test('CLI reports invalid inputs as nonzero JSON failures', async () => {
       '--bundle',
       '/missing',
       '--registry',
-      'http://invalid.example',
+      'http://registry.npmjs.org',
     ]),
-    (error) => error.exitCode === 1 && /Registry must be HTTPS/.test(error.message),
+    (error) => error.exitCode === 1 && /must use HTTPS/.test(error.message),
   );
   await assert.rejects(
     command(process.execPath, [

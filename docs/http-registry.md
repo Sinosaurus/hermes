@@ -1,19 +1,24 @@
 # HTTP 私服接入与真实验收
 
-HTTP 支持用于迁移现有私服，不等于传输安全。**推荐为私服配置 HTTPS；不能在明文 HTTP 上传密码、token 或认证头。** 本工具不调整服务器、网络或证书设置。
+HTTP 支持用于内网私服迁移，不等于传输安全。**公网环境请务必使用 HTTPS**；内网受信任网络中默认放行非公网 `http://` 私服，本工具不调整服务器、网络或证书设置。
 
-## 显式选择端点
+## 默认 HTTP 策略与显式授权
 
-默认仍拒绝非回环 HTTP registry。每次命令用 `--allow-http-registry` 明确指定允许的完整 registry 地址，可重复指定读写端点：
+- **默认放行**：回环地址（`localhost` / `127.0.0.1` / `[::1]`）、内网/私网 IP 与自定义私服域名的 `http://` registry 默认可直接访问，并正常使用 `.npmrc` 与凭据；在交互终端中会给出温和的内网明文提示。
+- **默认拦截**：已知公网源（`npmjs.org`、`npmmirror.com`、`npm.taobao.org`、`yarnpkg.com`、`cnpmjs.org`、`npm.pkg.github.com`）的 `http://` 地址默认拒绝，须改用 `https://`，或显式传入 `--allow-http-registry`（匿名隔离模式）。URL 中内嵌账号密码、query、fragment 仍严格禁止。
+
+内网私服一键发布示例：
+
+```sh
+nova-hm publish --bundle ./bundle --registry http://10.0.0.10:4873/
+```
+
+如需以匿名隔离模式显式放行特定 HTTP 端点，可使用 `--allow-http-registry`：
 
 ```sh
 nova-hm plan --bundle ./bundle \
-  --registry http://62.234.19.31:4873/ \
-  --allow-http-registry http://62.234.19.31:4873/
-
-nova-hm import --bundle ./bundle --run ./runs/http-check \
-  --registry http://62.234.19.31:4873/ \
-  --allow-http-registry http://62.234.19.31:4873/
+  --registry http://registry.npmjs.org/ \
+  --allow-http-registry http://registry.npmjs.org/
 ```
 
 `collect`、`recover`、`plan`、`import`、`promote`、`rollback` 使用同一授权规则。续跑及读取已保存 run 时仍需重新提供开关；不能由 bundle 或 run 文件自行授权网络端点。其他地址、协议、端口和路径不自动获准。显式资源清单的远程下载保持原 HTTPS 策略。

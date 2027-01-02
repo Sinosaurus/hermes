@@ -26,6 +26,7 @@ export interface CliOptions {
   acceptance?: string;
   overwriteTags?: boolean;
   dryRun?: boolean;
+  tag?: string;
 }
 export interface OutputStream {
   isTTY?: boolean;
@@ -39,4 +40,5 @@ export type CommandResult =
   | Awaited<ReturnType<typeof import('./actions.js').collectAction>>
   | Awaited<ReturnType<typeof import('../core/publish.js').planImport>>
   | Awaited<ReturnType<typeof import('../core/publish.js').importBundle>>
+  | Awaited<ReturnType<typeof import('../core/publish.js').publishBundle>>
   | Awaited<ReturnType<typeof import('../core/publish.js').promoteRun>>;

@@ -13,7 +13,13 @@ import { stat } from 'node:fs/promises';
 import { exportResources } from '../core/resource-export.js';
 import { collect, recover } from '../core/collect.js';
 import { inventoryModules } from '../core/recovery.js';
-import { planImport, importBundle, promoteRun, rollbackRun } from '../core/publish.js';
+import {
+  planImport,
+  importBundle,
+  publishBundle,
+  promoteRun,
+  rollbackRun,
+} from '../core/publish.js';
 import { readJson, verifyBundle, writeJson, npmCommand, normalizeRegistry } from '../lib/index.js';
 import { withHttpRegistries } from '../lib/security.js';
 import { createProgress } from './progress.js';
@@ -165,6 +171,11 @@ export const planAction = async (options: CliOptions, onProgress: OnProgress) =>
   planImport(options.bundle ?? DEFAULT_BUNDLE_DIR, await registryOptions(options, onProgress));
 export const importAction = async (options: CliOptions, onProgress: OnProgress) =>
   importBundle(options.bundle ?? DEFAULT_BUNDLE_DIR, await registryOptions(options, onProgress));
+export const publishAction = async (options: CliOptions, onProgress: OnProgress) =>
+  publishBundle(options.bundle ?? DEFAULT_BUNDLE_DIR, {
+    ...(await registryOptions(options, onProgress)),
+    tag: options.tag,
+  });
 export const promoteAction = (options: CliOptions, onProgress: OnProgress) =>
   promoteRun(options.run ?? DEFAULT_RUN_DIR, {
     acceptanceFile: options.acceptance ?? DEFAULT_ACCEPTANCE_FILE,
@@ -184,6 +195,21 @@ export async function runAction(action: CliAction, options: CliOptions, name: st
       process.stderr.write(
         '警告：HTTP 不加密，存在内容篡改风险。此操作只使用匿名 npm 配置，不发送凭据；认证请使用 HTTPS。\n',
       );
+    else if (process.stdout.isTTY && !options.json && options.registry) {
+      try {
+        const parsed = new URL(options.registry);
+        if (
+          parsed.protocol === 'http:' &&
+          !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+        ) {
+          process.stderr.write(
+            `提示：当前使用 HTTP 明文连接（${options.registry}），请确认处于受信任的内网环境。\n`,
+          );
+        }
+      } catch {
+        // 无效 URL 交由后续 normalizeRegistry 统一报错
+      }
+    }
     const output = await withHttpRegistries(options.allowHttpRegistry ?? [], () =>
       action(options, (event) => progress.update(event)),
     );

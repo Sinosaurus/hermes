@@ -74,7 +74,7 @@ export function resultSummary(action: string, result: CommandResult, options: Cl
     } else {
       lines.push('', '静态资源', '未评估覆盖范围；安装器下载需另行核对。');
     }
-    next = 'nova-hm plan --bundle <交付目录> --registry <可写私服地址>';
+    next = 'nova-hm publish --bundle <交付目录> --registry <内网私服地址>';
   } else if ('instances' in result) {
     lines = [
       `盘点完成：${result.instances.length} 个包实例；布局 ${result.layout}；${result.issues.length} 个问题`,
@@ -105,7 +105,22 @@ export function resultSummary(action: string, result: CommandResult, options: Cl
       `只读预检完成：待上传 ${pending} 个；可复用 ${result.packages.length - pending} 个；tag 冲突 ${result.tagChanges.filter((tag) => tag.conflict).length} 个`,
       `目标仓库：${result.registry}`,
     ];
-    next = 'nova-hm import --bundle <交付目录> --registry <可写私服地址>';
+    next = 'nova-hm publish --bundle <交付目录> --registry <内网私服地址>';
+  } else if ('publishedTags' in result) {
+    lines = [
+      '发布完成：版本已上传并更新正式 tag',
+      `目标仓库：${result.registry}`,
+      `运行记录：${options.run ?? DEFAULT_RUN_DIR}`,
+    ];
+    if (result.publishedTags.length) {
+      lines.push('', '已更新 tag');
+      for (const change of result.publishedTags.slice(0, 20))
+        lines.push(`${change.name}:${change.tag}  ${change.before ?? '(无)'} -> ${change.after}`);
+      if (result.publishedTags.length > 20)
+        lines.push(`其余 ${result.publishedTags.length - 20} 项请加 --json 查看完整记录。`);
+    }
+    if (result.cleanupPending?.length)
+      lines.push(`待清理临时 tag：${result.cleanupPending.length} 项，请使用同一 run 重试。`);
   } else {
     lines = [
       states[result.phase] || result.phase,
@@ -171,6 +186,8 @@ function errorHint(error: Error & { code?: string; npmCode?: string }) {
     return '在业务目录准备 packages.json 或 npm 锁文件；只有 node_modules 时执行 recover。';
   if (error.message.includes('default public registry'))
     return '配置私服 npm registry，或通过 --registry 指定可写私服地址。';
+  if (error.message.includes('Public registry') && error.message.includes('must use HTTPS'))
+    return '公网已知源默认禁止明文 HTTP，请改用 https://，或显式传入 --allow-http-registry；内网 IP/自定义域名默认支持 http://。';
   if (error.message.includes('Anonymous HTTP mode refuses'))
     return '--allow-http-registry 仅用于匿名 HTTP，不发送凭据且拒绝运行目录及其任意祖先目录（含 ~/.npmrc）中的 .npmrc；带凭据私服请使用 HTTPS，匿名 HTTP 需在不存在这些 .npmrc 的目录（如 /tmp/hermes-clean）执行。';
   if (error.message.includes('npm_execpath is required'))

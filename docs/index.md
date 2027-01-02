@@ -12,7 +12,7 @@ nova-hm --version
 nova-hm --help
 ```
 
-安装会自动注册 `nova-hm` 命令。之后切换到**业务目录或本批次的独立工作目录**；所有默认文件路径都相对于当前工作目录。需要固定工具版本时，在包名后加 `@版本号`，例如 `@nova-cbb/hermes@0.2.2`。
+安装会自动注册 `nova-hm` 命令。之后切换到**业务目录或本批次的独立工作目录**；所有默认文件路径都相对于当前工作目录。需要固定工具版本时，在包名后加 `@版本号`，例如 `@nova-cbb/hermes@0.3.0`。
 
 按环境要求可追加 npm 选项：`--ignore-scripts` 禁用包及依赖的安装脚本，`--no-audit` 关闭自动漏洞审计请求，`--no-fund` 隐藏赞助提示。这些都是可选参数；禁用安装脚本可能影响依赖的编译或文件下载。
 
@@ -49,10 +49,10 @@ nova-hm recover
 
 ## 内网：批量上传
 
-先将 Hermes 及其全部运行依赖导入内网私服，并准备相同工具链。在内网从可读私服安装与外网相同版本的工具，以下以 `0.2.2` 为例：
+先将 Hermes 及其全部运行依赖导入内网私服，并准备相同工具链。在内网从可读私服安装与外网相同版本的工具，以下以 `0.3.0` 为例：
 
 ```sh
-npm install -g @nova-cbb/hermes@0.2.2 \
+npm install -g @nova-cbb/hermes@0.3.0 \
   --registry=https://npm.intranet.example/group/
 nova-hm --version
 ```
@@ -62,33 +62,38 @@ nova-hm --version
 带入生成的 `bundle/`，在 **bundle 的父目录**按私服要求配置发布凭证，再设置可写的托管仓库地址。安装工具使用的聚合读端点与发布包使用的托管写端点可能不同：
 
 ```sh
-npm config set registry https://npm.intranet.example/hosted/ --location=project
-nova-hm import
+# 推荐：一键校验、上传并按版本号自动更新 tag（内网 http:// 私服默认支持）
+nova-hm publish --registry http://10.0.0.10:4873/
+
+# 也可先配置项目级 registry 后直接执行：
+npm config set registry http://npm.intranet.example/hosted/ --location=project
+nova-hm publish
 ```
 
-`import` 自动校验制品、预检冲突并上传。上传失败后执行原命令续跑，保持 bundle、私服端点和 run 不变；日常不必另跑 `verify`、`plan` 或测试命令。
+`publish` 自动完成 bundle 校验、缺失版本上传、正式 tag 更新及临时 tag 清理，失败后执行原命令续跑即可；日常不必另跑 `verify`、`plan` 或 `promote`。新包或高于远端 `latest` 的版本自动更新 `latest`，低于远端 `latest` 的版本自动写入语义化分支 tag（`release-<major>` / `release-<major>.<minor>`），也可用 `--tag <tag>` 指定。
 
-**上传完成表示精确版本就绪。** 正式 `latest` 等 tag 在实际业务验收后通过 `promote` 提升；浏览器、原生二进制等额外资源及消费端 scripts 仍须审查。见[验收与 tag 操作](architecture.md#6-内网版本导入与-tag-提升)。
+需要严格的“先导入临时 tag → 实际业务验收 → `promote` 提升正式 tag”分步闸门时，仍可使用 `nova-hm import` 与 `nova-hm promote`；浏览器、原生二进制等额外资源及消费端 scripts 仍须审查。见[验收与 tag 操作](architecture.md#6-内网版本导入与-tag-提升)。
 
 ## 默认值与结果
 
-| 配置                                                                  | 不传时                                                        |
-| --------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `--out` / `--bundle`                                                  | `./bundle`                                                    |
-| `--run`                                                               | `./runs/default`；同批次续跑复用，新批次换目录或 `--run`      |
-| `--node-modules`                                                      | 从当前目录向上查找最近的 `node_modules`                       |
-| 收集/恢复 `--registry`                                                | npm 官方源；私有源需显式指定                                  |
-| 发布 `--registry`                                                     | 当前 npm 配置；隐式默认公网源会被阻断                         |
-| `--read-registry`                                                     | 同写端点；业务使用聚合读端点时另行指定                        |
-| `--resources`                                                         | 自动读取当前目录已有的 `resources.json`；不存在则审查待完成   |
-| `--acceptance`                                                        | `./acceptance.json`，须填写真实验收证据                       |
-| `--project` / `--packages-file`                                       | 优先当前目录 `packages.json`，其次当前项目 npm 锁文件         |
-| `--package` / `--allow-host` / `--allow-link-root` / `--install-flag` | 空列表；按需重复传入                                          |
-| `--repack` / `--recovery` / `--overwrite-tags`                        | `false`；须显式开启                                           |
-| `--all-platforms`                                                     | `false`；开启后按元数据补齐跨平台 `optionalDependencies` 闭包 |
-| `--allow-http-registry`                                               | 空列表；显式授权匿名 HTTP 私服地址，不发送凭据                |
-| `--progress` / `--json`                                               | `auto` / `false`；终端摘要，重定向 JSON                       |
-| `inventory --out`                                                     | 不写文件，结果输出到 stdout                                   |
+| 配置                                                                  | 不传时                                                         |
+| --------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `--out` / `--bundle`                                                  | `./bundle`                                                     |
+| `--run`                                                               | `./runs/default`；同批次续跑复用，新批次换目录或 `--run`       |
+| `--node-modules`                                                      | 从当前目录向上查找最近的 `node_modules`                        |
+| 收集/恢复 `--registry`                                                | npm 官方源；私有源需显式指定                                   |
+| 发布 `--registry`                                                     | 当前 npm 配置；隐式默认公网源会被阻断                          |
+| `--read-registry`                                                     | 同写端点；业务使用聚合读端点时另行指定                         |
+| `--resources`                                                         | 自动读取当前目录已有的 `resources.json`；不存在则审查待完成    |
+| `--tag`                                                               | `publish` 可选；省略时按 semver 自动选择 `latest` 或分支 tag   |
+| `--acceptance`                                                        | `./acceptance.json`，须填写真实验收证据                        |
+| `--project` / `--packages-file`                                       | 优先当前目录 `packages.json`，其次当前项目 npm 锁文件          |
+| `--package` / `--allow-host` / `--allow-link-root` / `--install-flag` | 空列表；按需重复传入                                           |
+| `--repack` / `--recovery` / `--overwrite-tags`                        | `false`；须显式开启                                            |
+| `--all-platforms`                                                     | `false`；开启后按元数据补齐跨平台 `optionalDependencies` 闭包  |
+| `--allow-http-registry`                                               | 空列表；内网/自定义域名默认允许 HTTP，公网源需显式授权匿名模式 |
+| `--progress` / `--json`                                               | `auto` / `false`；终端摘要，重定向 JSON                        |
+| `inventory --out`                                                     | 不写文件，结果输出到 stdout                                    |
 
 默认值减少路径配置，资源审查和验收证据仍由实际操作者提供。显式 `--resources` 优先，其路径或内容错误会直接失败；安全开关不会自动开启。
 

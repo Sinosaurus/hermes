@@ -23,7 +23,7 @@ npm install -g @nova-cbb/hermes
 nova-hm --help
 ```
 
-需要固定版本时，安装 `@nova-cbb/hermes@0.2.2`。所有默认文件路径相对于运行命令时的当前目录。
+需要固定版本时，安装 `@nova-cbb/hermes@0.3.0`。所有默认文件路径相对于运行命令时的当前目录。
 
 ## 外网：收集包
 
@@ -54,10 +54,10 @@ nova-hm recover
 
 ## 内网：导入私服
 
-先将 Hermes 及其全部运行依赖准备到内网私服，再在内网安装与外网相同版本的工具。以下以 `0.2.2` 为例：
+先将 Hermes 及其全部运行依赖准备到内网私服，再在内网安装与外网相同版本的工具。以下以 `0.3.0` 为例：
 
 ```sh
-npm install -g @nova-cbb/hermes@0.2.2 \
+npm install -g @nova-cbb/hermes@0.3.0 \
   --registry=https://npm.intranet.example/group/
 ```
 
@@ -66,13 +66,26 @@ npm install -g @nova-cbb/hermes@0.2.2 \
 带入 `bundle/` 后，在它的父目录按私服要求配置发布凭证，并设置可写托管仓库地址：
 
 ```sh
-npm config set registry https://npm.intranet.example/hosted/ --location=project
+# 推荐：一键校验、上传并按版本号自动更新 tag（内网 http:// 私服默认支持）
+nova-hm publish --registry http://10.0.0.10:4873/
+
+# 也可先配置项目级 registry 后直接执行：
+npm config set registry http://npm.intranet.example/hosted/ --location=project
+nova-hm publish
+```
+
+`publish` 自动完成 bundle 校验、缺失版本上传、正式 tag 更新及临时 tag 清理，支持同一 `--run` 断点续跑：
+
+- **HTTP 策略**：默认放行回环地址、内网/私网 IP 与自定义域名的 `http://` 私服（正常使用 `.npmrc` 凭据）；已知公网源（`npmjs.org`、`npmmirror.com` 等）仍默认禁止明文 HTTP。
+- **智能 tag 策略**：新包或本次最高版本高于远端 `latest` 时更新为 `latest`；低于远端 `latest` 时不覆盖 `latest`，改为语义化分支 tag（`release-<major>` 或 `release-<major>.<minor>`），也可通过 `--tag <tag>` 显式指定。
+
+需要严格的“先导入临时 tag → 业务验收 → 提升正式 tag / 回滚”分步流程时，仍可使用高级分步命令：
+
+```sh
 nova-hm import
 ```
 
-`import` 自动校验、预检并上传。失败后使用同一命令续跑，保持 bundle、私服端点和 run 不变。工具安装可走聚合读端点，导入目标须为可写端点；业务实际读端点不同时另传 `--read-registry`。
-
-导入完成表示精确版本就绪。完成真实业务验收并准备 `acceptance.json` 后，再提升正式 tag；需要恢复 tag 时执行回滚：
+`import` 自动校验、预检并上传到临时 tag；完成真实业务验收并准备 `acceptance.json` 后，再提升正式 tag；需要恢复 tag 时执行回滚：
 
 ```sh
 # 实际验收通过后提升正式 tag。

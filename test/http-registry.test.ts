@@ -14,15 +14,20 @@ import { npmJson, npmCommand } from '../src/lib/npm.js';
 import { validateDownload } from '../src/core/collection/resource-download.js';
 
 test('HTTP opt-in is exact, scoped and does not authorize external resources', async () => {
-  const endpoint = 'http://registry.example:4873/hosted/';
+  // 内网/自定义域名默认放行，已知公网源默认拒绝 HTTP，需显式 --allow-http-registry。
+  assert.equal(
+    normalizeRegistry('http://registry.internal:4873/hosted'),
+    'http://registry.internal:4873/hosted/',
+  );
+  const endpoint = 'http://registry.npmjs.org/hosted/';
   assert.throws(() => normalizeRegistry(endpoint));
   await withHttpRegistries([endpoint], async () => {
     assert.equal(normalizeRegistry(endpoint), endpoint);
-    assert.equal(normalizeRegistry('http://registry.example:4873/hosted'), endpoint);
-    assert.throws(() => normalizeRegistry('http://registry.example:4873/'));
-    assert.throws(() => normalizeRegistry('http://registry.example:4874/hosted/'));
+    assert.equal(normalizeRegistry('http://registry.npmjs.org/hosted'), endpoint);
+    assert.throws(() => normalizeRegistry('http://registry.npmjs.org/'));
+    assert.throws(() => normalizeRegistry('http://registry.npmmirror.com/hosted/'));
     assert.equal(allowedHttpUrl(new URL(endpoint + 'package/-/package.tgz')), true);
-    assert.equal(allowedHttpUrl(new URL('http://registry.example:4873/hosted-evil/p.tgz')), false);
+    assert.equal(allowedHttpUrl(new URL('http://registry.npmjs.org/hosted-evil/p.tgz')), false);
     assert.throws(() =>
       validateDownload({
         url: endpoint + 'vendor.zip',
@@ -45,14 +50,17 @@ test('HTTP opt-in is exact, scoped and does not authorize external resources', a
 
 test('parallel operations cannot inherit another request HTTP permission', async () => {
   await Promise.all([
-    withHttpRegistries(['http://one.example/'], async () => {
+    withHttpRegistries(['http://registry.npmjs.org/'], async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
-      assert.equal(normalizeRegistry('http://one.example/'), 'http://one.example/');
-      assert.throws(() => normalizeRegistry('http://two.example/'));
+      assert.equal(normalizeRegistry('http://registry.npmjs.org/'), 'http://registry.npmjs.org/');
+      assert.throws(() => normalizeRegistry('http://registry.npmmirror.com/'));
     }),
-    withHttpRegistries(['http://two.example/'], async () => {
-      assert.equal(normalizeRegistry('http://two.example/'), 'http://two.example/');
-      assert.throws(() => normalizeRegistry('http://one.example/'));
+    withHttpRegistries(['http://registry.npmmirror.com/'], async () => {
+      assert.equal(
+        normalizeRegistry('http://registry.npmmirror.com/'),
+        'http://registry.npmmirror.com/',
+      );
+      assert.throws(() => normalizeRegistry('http://registry.npmjs.org/'));
     }),
   ]);
 });

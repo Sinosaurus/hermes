@@ -2,6 +2,28 @@
 // registry、来源 URL 和日志脱敏属于本项目的安全策略，不改写包内容。
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+// 已知公网 npm registry 域名默认禁止明文 HTTP，防止凭据与制品在公网暴露；
+// 内网/私网 IP、localhost 与自定义私服域名默认允许 HTTP。
+const PUBLIC_HTTP_BLOCKLIST = [
+  'npmjs.org',
+  'yarnpkg.com',
+  'npmmirror.com',
+  'npm.taobao.org',
+  'cnpmjs.org',
+  'npm.pkg.github.com',
+];
+
+export function isKnownPublicRegistryHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return PUBLIC_HTTP_BLOCKLIST.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+export function isDefaultAllowedHttpUrl(url: URL) {
+  if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash)
+    return false;
+  return !isKnownPublicRegistryHost(url.hostname);
+}
+
 // 授权仅在当前异步操作内有效，不写入环境变量或持久化 run。
 const httpRegistries = new AsyncLocalStorage<readonly string[]>();
 export function withHttpRegistries<T>(values: string[], action: () => T): T {
@@ -36,17 +58,18 @@ export function allowedHttpUrl(url: URL, exact = false) {
 
 export function normalizeRegistry(value: string) {
   const url = new URL(value);
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && (local || allowedHttpUrl(url, true)))) ||
     url.username ||
     url.password ||
     url.search ||
-    url.hash
+    url.hash ||
+    !['http:', 'https:'].includes(url.protocol)
   ) {
+    throw new Error('Registry must be an HTTP(S) URL without embedded credentials/query/fragment');
+  }
+  if (url.protocol === 'http:' && !isDefaultAllowedHttpUrl(url) && !allowedHttpUrl(url, true)) {
     throw new Error(
-      'Registry must be HTTPS (localhost HTTP or explicit --allow-http-registry is allowed), without embedded credentials/query/fragment',
+      `Public registry ${url.hostname} must use HTTPS (or pass --allow-http-registry explicitly)`,
     );
   }
   url.pathname = `${url.pathname.replace(/\/+$/, '')}/`;

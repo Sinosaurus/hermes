@@ -14,6 +14,7 @@ import { writeFailure } from './output.js';
 
 const usageHints: Record<string, string> = {
   collect: '输入优先 packages.json，其次项目 npm 锁。',
+  publish: '一键校验、上传并按版本号自动更新 tag（高于远端用 latest，否则用语义化分支 tag）。',
   inventory: '自动向上查找最近的 node_modules；包实体必须在 node_modules 内。',
   recover: '自动向上查找最近的 node_modules；包实体必须在 node_modules 内。',
   plan: '发布地址读取当前 npm 配置，先配置可写私服。',
@@ -150,6 +151,19 @@ function registerCollectionCommands(cli: CAC) {
 }
 
 function registerPublishingCommands(cli: CAC) {
+  cli
+    .command('publish', '一键发布 bundle 到内网私服（自动校验、上传并按版本号更新 tag）')
+    .option('--bundle <dir>', '冻结交付目录', { default: DEFAULT_BUNDLE_DIR })
+    .option('--registry <url>', '托管写端点，默认读取 npm registry 配置')
+    .option('--read-registry <url>', '业务实际读端点，默认同写端点')
+    .option('--tag <tag>', '显式指定发布的 dist-tag；省略时高于远端用 latest，否则用语义化分支 tag')
+    .option('--run <dir>', 'bundle 外的运行状态目录（支持断点续跑）', { default: DEFAULT_RUN_DIR })
+    .option('--recovery', '明确接受恢复制品及隔离恢复仓库', { default: false })
+    .option('--reuse-existing', '远端已有同 name@version 但字节不同时复用并记录差异', {
+      default: false,
+    })
+    .action((options: CliOptions) => executeAction('publish', actions.publishAction, options));
+
   for (const [name, action] of [
     ['plan', actions.planAction],
     ['import', actions.importAction],
@@ -220,7 +234,7 @@ export function createProgram() {
   cli.help((sections) => {
     sections.push({
       title: '使用说明',
-      body: '默认路径相对当前工作目录。打包要求 Node >=22.12、npm >10（即 11+）、系统 tar。\n外网 collect/recover → 带入 bundle 和工具 → 内网 import → 实际验收后 promote。\n退出码：1 失败；2 有盘点问题或未完成的清理/回滚。',
+      body: '常用流程：外网 nova-hm collect → 拷贝 bundle → 内网 nova-hm publish\n高级分步：plan（预检）→ import（临时 tag 导入）→ promote（验收提升）→ rollback（回滚）\n默认路径相对当前工作目录。打包要求 Node >=22.12、npm >10（即 11+）、系统 tar。\n退出码：1 失败；2 有盘点问题或未完成的清理/回滚。',
     });
     return sections;
   });

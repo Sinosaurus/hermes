@@ -9,6 +9,7 @@ export interface PublishOptions {
   runDir?: string;
   acceptanceFile?: string;
   overwriteTags?: boolean;
+  tag?: string;
   dryRun?: boolean;
   onProgress?: OnProgress;
   adapter?: Partial<{

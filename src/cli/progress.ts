@@ -8,6 +8,7 @@ const phases: Record<string, string> = {
   repack: '恢复打包',
   plan: '预检',
   import: '导入',
+  publish: '发布',
   promote: '提升校验',
   'promote-tags': '提升 tag',
   rollback: '回滚',
@@ -58,11 +59,13 @@ export function createProgress({ mode = 'auto', stream = process.stderr } = {}) 
     ? new cliProgress.SingleBar(
         {
           stream,
-          barsize: 12,
+          barsize: 18,
+          barCompleteChar: '█',
+          barIncompleteChar: '░',
           linewrap: false,
           formatTime: formatEta,
           format:
-            '  {phase}  {count}  成功 {done} · 复用 {reused} · {rate}/s · ETA {eta_formatted}',
+            '  {phase}  {bar} {percentage}%  {count}  成功 {done} · 复用 {reused} · {rate}/s · ETA {eta_formatted}{current}',
         },
         cliProgress.Presets.shades_classic,
       )
@@ -99,6 +102,7 @@ export function createProgress({ mode = 'auto', stream = process.stderr } = {}) 
         done,
         reused: event.reused ?? 0,
         rate: formatBytes(Math.round(bytes / Math.max(1, (Date.now() - started) / 1000))),
+        current: event.name ? `  ${event.name}${event.version ? `@${event.version}` : ''}` : '',
       };
       if (!tty) {
         if (changed || completed || Date.now() - lastPrint >= 5000) {

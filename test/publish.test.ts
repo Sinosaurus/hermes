@@ -5,7 +5,14 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 
 import path from 'node:path';
 import os from 'node:os';
 import { command, fileHash, readArtifact, readJson, writeJson } from '../src/lib/index.js';
-import { importBundle, planImport, promoteRun, rollbackRun } from '../src/core/publish.js';
+import {
+  importBundle,
+  planImport,
+  publishBundle,
+  promoteRun,
+  rollbackRun,
+} from '../src/core/publish.js';
+import { resolvePublishTag } from '../src/core/publishing/promotion.js';
 import { withHttpRegistries } from '../src/lib/security.js';
 import { adapters } from '../src/core/publishing/context.js';
 import { tagsFor } from '../src/core/publishing/registry.js';
@@ -885,7 +892,7 @@ test('remote artifact byte accounting falls back to file size when an adapter om
 
 test('HTTP plan/import/promote/rollback require renewed endpoint permission', async (t) => {
   const f = await fixture(t);
-  const endpoint = 'http://registry.internal:4873/npm/';
+  const endpoint = 'http://registry.npmjs.org/npm/';
   const remote = registryAdapter(endpoint);
   const options = {
     registry: endpoint,
@@ -910,4 +917,50 @@ test('HTTP plan/import/promote/rollback require renewed endpoint permission', as
     await rollbackRun(f.runDir, { adapter: remote.adapter });
     assert.equal(remote.get(f.pkg.name).tags.latest, undefined);
   });
+});
+
+test('resolvePublishTag 高于远端 latest 用 latest，不高于用语义化分支 tag', () => {
+  assert.equal(resolvePublishTag('1.0.0', null), 'latest');
+  assert.equal(resolvePublishTag('2.0.0', '1.5.0'), 'latest');
+  assert.equal(resolvePublishTag('1.5.0', '1.5.0'), null);
+  assert.equal(resolvePublishTag('1.5.0', '2.0.0'), 'release-1');
+  assert.equal(resolvePublishTag('1.3.2', '1.5.0'), 'release-1.3');
+  assert.equal(resolvePublishTag('1.3.2', '2.0.0', 'beta'), 'beta');
+});
+
+test('publishBundle 一键上传、按版本号更新正式 tag 并清理临时 tag（支持内网 HTTP）', async (t) => {
+  const f = await fixture(t);
+  const endpoint = 'http://registry.internal:4873/npm/';
+  const remote = registryAdapter(endpoint);
+  const published = await publishBundle(f.bundle, {
+    registry: endpoint,
+    runDir: f.runDir,
+    adapter: remote.adapter,
+  });
+  assert.equal(published.phase, 'promoted');
+  assert.equal(remote.get(f.pkg.name).tags.latest, '1.0.0');
+  assert.equal(
+    Object.keys(remote.get(f.pkg.name).tags).some((tag) => tag.startsWith('offline-import-')),
+    false,
+  );
+  assert.deepEqual(published.publishedTags, [
+    { name: f.pkg.name, tag: 'latest', before: null, after: '1.0.0' },
+  ]);
+
+  // 远端已有更高版本 2.0.0 时，发布 1.0.0 不覆盖 latest，改用 v1。
+  const f2 = await fixture(t);
+  const remote2 = registryAdapter(endpoint);
+  remote2.get(f2.pkg.name).tags.latest = '2.0.0';
+  const publishedOld = await publishBundle(f2.bundle, {
+    registry: endpoint,
+    runDir: f2.runDir,
+    adapter: remote2.adapter,
+  });
+  assert.equal(publishedOld.phase, 'promoted');
+  assert.equal(remote2.get(f2.pkg.name).tags.latest, '2.0.0');
+  assert.equal(remote2.get(f2.pkg.name).tags['release-1'], '1.0.0');
+  assert.equal(
+    Object.keys(remote2.get(f2.pkg.name).tags).some((tag) => tag.startsWith('offline-import-')),
+    false,
+  );
 });

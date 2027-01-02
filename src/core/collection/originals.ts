@@ -7,6 +7,7 @@ import type { Bundle } from './bundle.js';
 import {
   npmJson,
   allowedHttpUrl,
+  isDefaultAllowedHttpUrl,
   packageSpec,
   packArtifact,
   assertIntegrity,
@@ -17,15 +18,15 @@ import {
 
 function assertSourceUrl(value: string, registry: string, allowHosts: string[]) {
   const url = new URL(value);
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (
     url.username ||
     url.password ||
     url.hash ||
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && (local || allowedHttpUrl(url))))
+    (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && (isDefaultAllowedHttpUrl(url) || allowedHttpUrl(url))))
   )
     throw new Error(
-      'Tarball source must use HTTPS without embedded credentials (localhost HTTP is allowed)',
+      'Tarball source must use HTTPS without embedded credentials (intranet/custom HTTP or explicit --allow-http-registry is allowed)',
     );
   if (![new URL(registry).host, ...allowHosts].includes(url.host))
     throw new Error(`Unapproved tarball host: ${url.host}; declare --allow-host explicitly`);

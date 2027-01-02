@@ -126,7 +126,7 @@ test('human summary states coverage uncertainty and actionable next steps', () =
   assert.match(stream.text(), /win32\/arm64：0/);
   assert.match(stream.text(), /缺失：未评估/);
   assert.match(stream.text(), /electron/);
-  assert.match(stream.text(), /下一步：nova-hm plan/);
+  assert.match(stream.text(), /下一步：nova-hm publish/);
 });
 
 test('dry-run 摘要列出 tag 变更、覆盖冲突与下一步，不输出正式写入状态', () => {

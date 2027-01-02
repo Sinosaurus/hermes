@@ -16,11 +16,74 @@ import { cleanupTemporary, restoreTags } from './publishing/tags.js';
 import {
   acceptance,
   plannedTagChanges,
+  smartTagChanges,
   applyTagChanges,
   verifyPromotedTags,
 } from './publishing/promotion.js';
 export { planImport } from './publishing/plan.js';
 export type { PublishOptions } from './publishing/context.js';
+
+/** 一键发布：自动校验 bundle、上传缺失版本、按 semver 规则更新正式 tag 并清理临时 tag。 */
+export async function publishBundle(bundle: string, options: PublishOptions = {}) {
+  const absoluteBundle = await common.canonicalPath(bundle);
+  const registry = common.normalizeRegistry(options.registry ?? '');
+  const readRegistry = common.normalizeRegistry(options.readRegistry ?? registry);
+  const relativeRun = options.runDir
+    ? path.relative(absoluteBundle, await common.canonicalPath(options.runDir))
+    : '';
+  if (
+    options.runDir &&
+    (relativeRun === '' ||
+      (!path.isAbsolute(relativeRun) &&
+        relativeRun !== '..' &&
+        !relativeRun.startsWith(`..${path.sep}`)))
+  )
+    throw failure('Run directory must be outside the frozen bundle');
+  return withRun(options.runDir, async (dir, empty) => {
+    const api = adapters(options, 'publish');
+    const normalized = { ...options, registry, readRegistry };
+    const { identity, state } = empty
+      ? await createImportRun(dir, absoluteBundle, normalized, api)
+      : await resumeImportRun(dir, absoluteBundle, normalized);
+    if (state.phase !== 'promoted') {
+      await importVersions(api, identity, state, dir);
+    } else {
+      await verifyAll(api, identity, state, dir);
+    }
+    const packageNames = new Set(identity.manifest.packages.map((pkg) => pkg.name));
+    const progress = { completed: 0 };
+    api.progress({
+      phase: 'promote-tags',
+      completed: 0,
+      total: packageNames.size,
+      name: undefined,
+      version: undefined,
+    });
+    const changes = await smartTagChanges(api, identity, state, options.tag, progress);
+    if (changes.length) {
+      state.phase = 'promoting';
+      await persist(dir, state);
+      try {
+        await applyTagChanges(api, identity, state, dir, changes, progress);
+      } catch (error) {
+        await restoreTags(api, identity, state, dir);
+        state.phase = 'promotion-failed';
+        state.error = failure('Publish tag update stopped', error).message;
+        await persist(dir, state);
+        throw error;
+      }
+    }
+    state.phase = 'promoted';
+    delete state.error;
+    delete state.rollbackPending;
+    await persist(dir, state);
+    await cleanupTemporary(api, identity, state, dir);
+    return {
+      ...result(identity, state, api),
+      publishedTags: changes.map(({ name, tag, before, after }) => ({ name, tag, before, after })),
+    };
+  });
+}
 
 /** 使用本 run 的临时 tag 导入版本；正式 tag 必须经 promoteRun 提升。 */
 export async function importBundle(bundle: string, options: PublishOptions = {}) {

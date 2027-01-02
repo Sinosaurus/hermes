@@ -1,6 +1,7 @@
 // 文件职责：绑定外部验收证据，预检全部 tag 后持久化意图、写入并回读。
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import semver from 'semver';
 import type { RunIdentity, RunState, TagIntent, Acceptance } from '../types.js';
 import { failure, valueAt, type Api } from './context.js';
 import { currentTags, writeTag } from './tags.js';
@@ -154,4 +155,69 @@ export async function verifyPromotedTags(
       throw failure(`Promoted tags changed outside this run: ${plan.name}`);
     api.progress({ completed: (progress.completed += Object.keys(plan.set).length) });
   }
+}
+
+/** 按 semver 比较决定直发 tag：高于远端 latest（或新包）用 latest，不高于时使用语义化分支 tag。 */
+export function resolvePublishTag(
+  version: string,
+  remoteLatest: string | null,
+  customTag?: string,
+): string | null {
+  if (customTag) return customTag;
+  if (!remoteLatest) return 'latest';
+  if (version === remoteLatest) return null;
+  if (semver.valid(version) && semver.valid(remoteLatest)) {
+    if (semver.gt(version, remoteLatest)) return 'latest';
+    const major = semver.major(version);
+    const remoteMajor = semver.major(remoteLatest);
+    if (major !== remoteMajor) return `release-${major}`;
+    return `release-${major}.${semver.minor(version)}`;
+  }
+  return 'legacy';
+}
+
+/** 一键 publish 专用：按包取最高版本并与远端 latest 比较，生成目标 tag 变更计划。 */
+export async function smartTagChanges(
+  api: Api,
+  identity: RunIdentity,
+  state: RunState,
+  customTag: string | undefined,
+  progress: { completed: number },
+): Promise<PlannedTagChange[]> {
+  const grouped = new Map<string, string[]>();
+  for (const pkg of identity.manifest.packages) {
+    const list = grouped.get(pkg.name) ?? [];
+    list.push(pkg.version);
+    grouped.set(pkg.name, list);
+  }
+  const changes: PlannedTagChange[] = [];
+  for (const [name, versions] of grouped.entries()) {
+    api.progress({ name, version: undefined });
+    const sorted = [...versions].sort((a, b) =>
+      semver.valid(a) && semver.valid(b) ? semver.rcompare(a, b) : b.localeCompare(a),
+    );
+    const highest = sorted[0];
+    const tags = await currentTags(api, identity, name);
+    const remoteLatest = valueAt(tags, 'latest');
+    const targetTag = resolvePublishTag(highest, remoteLatest, customTag);
+    if (!targetTag) {
+      api.progress({ completed: ++progress.completed, version: highest });
+      continue;
+    }
+    const current = valueAt(tags, targetTag);
+    if (current === highest) {
+      api.progress({ completed: ++progress.completed, version: highest });
+      continue;
+    }
+    const intent = state.tagIntents.find((item) => item.name === name && item.tag === targetTag);
+    changes.push({
+      name,
+      tag: targetTag,
+      before: current,
+      after: highest,
+      status: intent?.status ?? 'pending',
+      requiresOverwrite: current !== null && current !== highest,
+    });
+  }
+  return changes;
 }
