@@ -29,7 +29,9 @@ export function validate(manifest: Manifest, recovery: boolean) {
 export async function inspectBundle(bundle: string, options: PublishOptions, api: Api) {
   const registry = common.normalizeRegistry(options.registry ?? '');
   const readRegistry = common.normalizeRegistry(options.readRegistry ?? registry);
-  const { manifest, manifestDigest } = await common.verifyBundle(bundle);
+  const { manifest, manifestDigest } = await common.verifyBundle(bundle, (event) =>
+    api.progress(event),
+  );
   validate(manifest, options.recovery === true);
   api.stats.total = manifest.packages.length;
   api.progress({

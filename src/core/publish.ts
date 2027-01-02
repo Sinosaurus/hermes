@@ -106,7 +106,7 @@ export async function importBundle(bundle: string, options: PublishOptions = {})
     const normalized = { ...options, registry, readRegistry };
     const { identity, state } = empty
       ? await createImportRun(dir, absoluteBundle, normalized, api)
-      : await resumeImportRun(dir, absoluteBundle, normalized);
+      : await resumeImportRun(dir, absoluteBundle, normalized, api);
     if (state.phase === 'promoted') {
       await verifyAll(api, identity, state, dir);
       return result(identity, state, api);
@@ -122,8 +122,8 @@ export async function promoteRun(runDir: string, options: PublishOptions = {}) {
     const { identity, state } = await loadRun(dir);
     if (!['versions-ready', 'promoting', 'promotion-failed', 'promoted'].includes(state.phase))
       throw failure('Import has not reached versions-ready');
-    await verifyRunBundle(identity);
     const api = adapters(options, 'promote');
+    await verifyRunBundle(identity, api);
     const totalTags = identity.manifest.tagPlan.reduce(
       (total, plan) => total + Object.keys(plan.set).length,
       0,

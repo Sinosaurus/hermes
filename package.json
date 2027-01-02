@@ -1,6 +1,6 @@
 {
   "name": "@nova-cbb/hermes",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "收集 npm 包及依赖、恢复安装树，并向内网私服批量导入的命令行工具",
   "keywords": [
     "cli",
@@ -50,7 +50,7 @@
     "cac": "7.1.0",
     "cli-progress": "3.12.0",
     "npm-package-arg": "13.0.2",
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "ssri": "13.0.1",
     "validate-npm-package-name": "7.0.2"
   },

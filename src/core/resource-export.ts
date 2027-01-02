@@ -2,9 +2,15 @@
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { constants } from 'node:fs';
+import type { OnProgress } from './types.js';
 import { verifyBundle, safePath, writeJson, canonicalPath, fileHash } from '../lib/index.js';
 
-export async function exportResources(bundle: string, out: string, baseUrl: string) {
+export async function exportResources(
+  bundle: string,
+  out: string,
+  baseUrl: string,
+  onProgress?: OnProgress,
+) {
   const base = new URL(baseUrl);
   if (
     !['http:', 'https:'].includes(base.protocol) ||
@@ -15,7 +21,7 @@ export async function exportResources(bundle: string, out: string, baseUrl: stri
   )
     throw new Error('Static base URL must use HTTP(S) without credentials, query or fragment');
   if (!base.pathname.endsWith('/')) base.pathname += '/';
-  const verified = await verifyBundle(bundle);
+  const verified = await verifyBundle(bundle, onProgress);
   const source = await canonicalPath(bundle);
   const destination = await canonicalPath(out);
   if (destination === source || destination.startsWith(`${source}${path.sep}`))

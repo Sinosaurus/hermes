@@ -129,5 +129,5 @@ export async function finishBundle(bundle: Bundle) {
       .join('\n') + '\n',
     { flag: 'wx' },
   );
-  return { ...(await verifyBundle(bundle.out)), stats: { ...bundle.stats } };
+  return { ...(await verifyBundle(bundle.out, bundle.report)), stats: { ...bundle.stats } };
 }

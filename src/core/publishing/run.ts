@@ -67,8 +67,8 @@ export const result = (identity: RunIdentity, state: RunState, api: Api) => ({
   stats: { ...api.stats },
 });
 
-export async function verifyRunBundle(identity: RunIdentity) {
-  const verified = await common.verifyBundle(identity.bundle);
+export async function verifyRunBundle(identity: RunIdentity, api?: Api) {
+  const verified = await common.verifyBundle(identity.bundle, (event) => api?.progress(event));
   if (verified.manifestDigest !== identity.manifestDigest)
     throw failure('Bundle changed since this run started');
 }
@@ -117,6 +117,7 @@ export async function resumeImportRun(
   dir: string,
   absoluteBundle: string,
   options: NormalizedOptions,
+  api?: Api,
 ) {
   const { registry, readRegistry } = options;
   const { identity, state } = await loadRun(dir);
@@ -128,7 +129,7 @@ export async function resumeImportRun(
     Boolean(identity.reuseExisting) !== (options.reuseExisting === true)
   )
     throw failure('Resume must use the same bundle, write/read registry and recovery mode');
-  await verifyRunBundle(identity);
+  await verifyRunBundle(identity, api);
   if (['rolling-back', 'rollback-pending', 'rolled-back'].includes(state.phase))
     throw failure('Rollback run is closed to import; finish rollback or use a new run directory');
   if (state.phase === 'promoting')

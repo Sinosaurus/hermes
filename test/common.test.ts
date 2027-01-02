@@ -48,6 +48,8 @@ test('registry and input boundaries reject credentials and non-registry specs', 
     assert.throws(() => normalizeRegistry(value));
   assert.equal(registrySpec('@scope/pkg@^1.0.0'), '@scope/pkg');
   assert.equal(registrySpec('pkg@>=1 <2'), 'pkg');
+  assert.equal(registrySpec('buffer@^6.0.3'), 'buffer');
+  assert.equal(registrySpec('events@3.3.0'), 'events');
   for (const value of [
     'owner/repo',
     'file:../pkg',
@@ -75,6 +77,8 @@ test('registry and input boundaries reject credentials and non-registry specs', 
 test('npm identity and tag validation follows canonical SemVer and npm naming rules', () => {
   for (const version of ['1.0.0', '1.2.3-beta.1+build.42'])
     validateIdentity({ name: '@scope/pkg', version });
+  for (const name of ['buffer', 'events', 'util', 'JSONStream'])
+    validateIdentity({ name, version: '1.0.0' });
   for (const version of [
     '01.0.0',
     '1.0.0-01',
@@ -86,7 +90,7 @@ test('npm identity and tag validation follows canonical SemVer and npm naming ru
   ]) {
     assert.throws(() => validateIdentity({ name: 'pkg', version }), /exact version/);
   }
-  for (const name of ['UpperCase', '_private', 'node_modules', '@scope', 'pkg/name'])
+  for (const name of ['_private', 'node_modules', '@scope', 'pkg/name'])
     assert.throws(() => validateIdentity({ name, version: '1.0.0' }), /package name/);
   for (const tag of ['latest', 'v-next', 'offline-import-123abc']) validateDistTag(tag);
   for (const tag of ['x', 'v1', '1.2', '^1.0.0', '', ' latest ', 'tag/branch'])
@@ -220,7 +224,15 @@ test('archive and bundle checks verify exact identity, file set and unchanged by
     path.join(bundle, 'checksums.sha256'),
     `${manifestDigest}  manifest.json\n${hash}  packages/one.tgz\n`,
   );
-  assert.equal((await verifyBundle(bundle)).manifestDigest, manifestDigest);
+  const verifyEvents: { phase: string; completed?: number; total?: number; name?: string }[] = [];
+  assert.equal(
+    (await verifyBundle(bundle, (event) => verifyEvents.push(event))).manifestDigest,
+    manifestDigest,
+  );
+  assert.ok(verifyEvents.length > 0);
+  assert.ok(verifyEvents.every((event) => event.phase === 'verify'));
+  assert.equal(verifyEvents.at(-1)?.completed, 2);
+  assert.equal(verifyEvents.at(-1)?.total, 2);
   await fs.writeFile(path.join(bundle, 'unregistered'), 'extra');
   await assert.rejects(verifyBundle(bundle), /file set/);
   await fs.unlink(path.join(bundle, 'unregistered'));

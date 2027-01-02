@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2027-01-02
+
+### Added
+
+- 为 `nova-hm verify` 及 `collect` / `plan` / `import` / `publish` / `promote` / `export-resources` 中的 bundle 校验补齐实时进度展示（文件哈希校验与逐包完整性/tarball 校验进度）。
+
+### Fixed
+
+- 修复包名校验使用 `validForNewPackages` 误拦 `buffer`、`events`、`util` 等历史 Node 核心同名 npm 包的问题，改为 `validForOldPackages` 以兼容历史已发布包名。
+- 升级 `semver` 从 `7.8.5` 至 `7.8.6`，修复 ReDoS 安全漏洞（GHSA-rfgr-cjwv-66j6）。
+
 ## [0.3.0] - 2027-01-02
 
 ### Added

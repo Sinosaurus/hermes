@@ -14,7 +14,7 @@ export function validateIdentity(pkg: unknown): asserts pkg is PackageIdentity {
     !('name' in pkg) ||
     !('version' in pkg) ||
     typeof pkg.name !== 'string' ||
-    !validatePackageName(pkg.name).validForNewPackages
+    !validatePackageName(pkg.name).validForOldPackages
   ) {
     throw new Error('Invalid npm package name');
   }
@@ -37,7 +37,7 @@ export function registrySpec(value: string) {
     value.startsWith('-') ||
     !parsed.registry ||
     !['version', 'range', 'tag'].includes(parsed.type) ||
-    !validatePackageName(parsed.name ?? '').validForNewPackages
+    !validatePackageName(parsed.name ?? '').validForOldPackages
   ) {
     throw new Error(
       'Package input must be a registry name, tag or version range; Git/file/URL/alias inputs are not supported',

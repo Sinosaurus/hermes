@@ -1,5 +1,5 @@
 // 文件职责：制品校验：检查 tarball、禁钩子打包及验证冻结 bundle。
-import type { Manifest, PackageJson, VerifiedBundle } from '../core/types.js';
+import type { Manifest, OnProgress, PackageJson, VerifiedBundle } from '../core/types.js';
 import type { NpmOptions } from './npm.js';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -46,10 +46,21 @@ export async function packArtifact(spec: string, destination: string, options: N
   };
 }
 
-async function verifyPackages(directory: string, manifest: Manifest) {
+async function verifyPackages(
+  directory: string,
+  manifest: Manifest,
+  progress?: { completed: number; total: number; report: OnProgress },
+) {
   const identities = new Set(),
     ids = new Set();
   for (const pkg of manifest.packages) {
+    progress?.report({
+      phase: 'verify',
+      completed: progress.completed,
+      total: progress.total,
+      name: pkg.name,
+      version: pkg.version,
+    });
     validateIdentity(pkg);
     const identity = packageSpec(pkg);
     if (
@@ -72,6 +83,13 @@ async function verifyPackages(directory: string, manifest: Manifest) {
       throw new Error(`Tarball identity mismatch: ${identity}`);
     if (pkg.metadataFile && !Object.hasOwn(manifest.files, pkg.metadataFile))
       throw new Error('Unregistered metadata file');
+    progress?.report({
+      phase: 'verify',
+      completed: ++progress.completed,
+      total: progress.total,
+      name: pkg.name,
+      version: pkg.version,
+    });
   }
 }
 
@@ -217,7 +235,10 @@ async function verifyDeclarations(directory: string, manifest: Manifest) {
     throw new Error('Invalid resource review');
 }
 
-export async function verifyBundle(directory: string): Promise<VerifiedBundle> {
+export async function verifyBundle(
+  directory: string,
+  onProgress?: OnProgress,
+): Promise<VerifiedBundle> {
   const manifestFile = await safePath(directory, 'manifest.json');
   const manifest = await readJson<Manifest>(manifestFile);
   if (
@@ -236,12 +257,33 @@ export async function verifyBundle(directory: string): Promise<VerifiedBundle> {
     JSON.stringify([...expectedFiles, 'manifest.json', 'checksums.sha256'].sort())
   )
     throw new Error('Bundle file set differs from manifest');
-  for (const [relative, hash] of Object.entries(manifest.files)) {
+  const fileEntries = Object.entries(manifest.files);
+  const progress = onProgress
+    ? {
+        completed: 0,
+        total: fileEntries.length + manifest.packages.length,
+        report: onProgress,
+      }
+    : undefined;
+  progress?.report({ phase: 'verify', completed: 0, total: progress.total });
+  for (const [relative, hash] of fileEntries) {
+    progress?.report({
+      phase: 'verify',
+      completed: progress.completed,
+      total: progress.total,
+      name: relative,
+    });
     if (
       !/^[0-9a-f]{64}$/.test(hash) ||
       (await fileHash(await safePath(directory, relative))) !== hash
     )
       throw new Error(`File checksum mismatch: ${relative}`);
+    progress?.report({
+      phase: 'verify',
+      completed: ++progress.completed,
+      total: progress.total,
+      name: relative,
+    });
   }
   const manifestDigest = await fileHash(manifestFile);
   const expectedChecksums =
@@ -254,7 +296,7 @@ export async function verifyBundle(directory: string): Promise<VerifiedBundle> {
       .join('\n') + '\n';
   if ((await readFile(await safePath(directory, 'checksums.sha256'), 'utf8')) !== expectedChecksums)
     throw new Error('Invalid checksums.sha256');
-  await verifyPackages(directory, manifest);
+  await verifyPackages(directory, manifest, progress);
   await verifyDeclarations(directory, manifest);
   return { manifest, manifestDigest };
 }

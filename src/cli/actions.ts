@@ -134,10 +134,10 @@ export async function recoverAction(options: CliOptions, onProgress: OnProgress)
   return bundleSummary(options.out ?? DEFAULT_BUNDLE_DIR, verified);
 }
 
-export async function verifyAction(options: CliOptions) {
+export async function verifyAction(options: CliOptions, onProgress: OnProgress) {
   return bundleSummary(
     options.bundle ?? DEFAULT_BUNDLE_DIR,
-    await verifyBundle(options.bundle ?? DEFAULT_BUNDLE_DIR),
+    await verifyBundle(options.bundle ?? DEFAULT_BUNDLE_DIR, onProgress),
   );
 }
 
@@ -229,11 +229,12 @@ export async function runAction(action: CliAction, options: CliOptions, name: st
   }
 }
 
-export async function exportResourcesAction(options: CliOptions) {
+export async function exportResourcesAction(options: CliOptions, onProgress: OnProgress) {
   if (!options.baseUrl) throw new Error('--base-url requires the intranet static service URL');
   return exportResources(
     options.bundle ?? DEFAULT_BUNDLE_DIR,
     options.out ?? './static-export',
     options.baseUrl,
+    onProgress,
   );
 }
